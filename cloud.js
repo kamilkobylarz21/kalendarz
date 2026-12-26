@@ -103,6 +103,12 @@ window.Cloud = (() => {
     doc, collection, refresh,
     batch: list => commit(list.map(d => ({ path: d.path, data: copy(d.data) }))),
     pending: () => out.size,
+    // Pyta funkcję "garmin" w Supabase o aktywności od podanego dnia.
+    async garmin(from) {
+      const { data, error } = await sb.functions.invoke('garmin', { body: { from } });
+      if (error) return { error: !navigator.onLine ? 'offline' : error.context?.status === 401 ? 'logowanie' : error.context?.status === 404 || !error.context?.status ? 'brak-funkcji' : 'blad' };
+      return data;
+    },
     all: () => [...docs].filter(([p]) => p.startsWith('log/')).map(([p, d]) => ({ ...d, id: p.split('/').pop() })),
     // Bez zasięgu sesji nie da się odświeżyć, więc otwieramy ostatnią kopię z telefonu.
     async session() {
@@ -134,7 +140,7 @@ window.Cloud = (() => {
     },
     dump: () => ({ app: 'kalendarz-zycia', version: 1, docs: [...docs].map(([path, data]) => ({ path, data })) }),
     async restore(o) {
-      const ok = /^(settings\/(main|plans)|events\/[\w.-]+|log\/\d{4}-\d{2}\/items\/[\w.-]+)$/;
+      const ok = /^(settings\/(main|plans|garmin)|events\/[\w.-]+|log\/\d{4}-\d{2}\/items\/[\w.-]+)$/;
       if (o?.app !== 'kalendarz-zycia' || !Array.isArray(o.docs) || !o.docs.every(d => ok.test(d.path) && d.data && typeof d.data === 'object')) throw new Error('format');
       const list = new Map(o.docs.map(d => [d.path, { path: d.path, data: d.data }]));
       // Plany się dopisują: istniejące zostają bez zmian, nowe trafiają na początek.

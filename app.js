@@ -24,7 +24,9 @@ const logs=()=>[...months.values()].flatMap(m=>[...m.items.values()]);
 const on=(k,t)=>(months.get(k.slice(0,7))?.items?[...months.get(k.slice(0,7)).items.values()]:[]).filter(e=>e.date===k&&(!t||e.type===t));
 const evOn=k=>[...events.values()].filter(e=>e.date<=k&&(e.end||e.date)>=k);
 const say=t=>{$('msg').hidden=!t;$('msg').textContent=t||''};
-const net_=s=>say(s.pending?(navigator.onLine&&s.error?.code?'Baza nie przyjęła zmian ('+s.pending+'). Są bezpieczne w telefonie. Wyloguj się i zaloguj ponownie.':'Brak internetu. Zmiany czekają w telefonie ('+s.pending+') i wyślą się same.'):s.error?'Brak połączenia. Widzisz ostatnią kopię, a nowe wpisy zapiszą się w telefonie.':'');
+const net_=s=>{say(s.pending?(navigator.onLine&&s.error?.code?'Baza nie przyjęła zmian ('+s.pending+'). Są bezpieczne w telefonie. Wyloguj się i zaloguj ponownie.':'Brak internetu. Zmiany czekają w telefonie ('+s.pending+') i wyślą się same.'):s.error?'Brak połączenia. Widzisz ostatnią kopię, a nowe wpisy zapiszą się w telefonie.':'');
+ // Po połączeniu z Garminem pobieramy sami, najwyżej co 3 godziny.
+ if(s.fresh&&!s.error&&gar?.last&&Date.now()-gar.last>108e5&&!garAuto){garAuto=true;garSync(true).finally(()=>garAuto=false)}};
 
 const watch=(ref,put)=>ref.onSnapshot(s=>{put(s);draw()});
 function ensure(){if(!db)return;
@@ -104,7 +106,7 @@ function drawGym(){const all=trains(),done=all.filter(e=>e.done),W=k=>plus(k,-((
  $('gWeeks').innerHTML=ws.map(x=>bar(short(x.w)+' – '+short(plus(x.w,6)),x.n,x.n/mw*100)+(x.t?`<p class="mut">${x.t}</p>`:'')).join('');
  const sp=[...new Set(all.map(e=>e.sport))];if(!sp.includes(gFlt))gFlt='';
  $('gFlt').innerHTML=sp.length>1?['',...sp].map(s=>`<button data-flt="${esc(s)}" aria-pressed="${s===gFlt}">${esc(s||'Wszystkie')}</button>`).join(''):'';
- const l=all.filter(e=>!gFlt||e.sport===gFlt);
+ const l=all.filter(e=>(!gFlt||e.sport===gFlt)&&(e.done||e.date<=today()));
  $('gList').innerHTML=l.slice(0,gMax).map(e=>`<button class="row day t-train" data-id="${esc(e.id)}"><i class="${e.done?'':'plan'}"></i><span>${esc(e.title)}<small>${esc([fmt(e.date,{weekday:'short',day:'numeric',month:'short'}),...meta(e).filter(x=>!String(x).startsWith('ćwiczenia')),e.note].filter(Boolean).join(', '))}</small>${(e.ex||[]).map(x=>`<small class="l">${esc(x.name)}: ${esc(cellTxt(x)||'bez serii')}</small>`).join('')}</span><b>${+e.min?n0(e.min)+' min':''}</b></button>`).join('')+(l.length>gMax?'<button class="lnk" id="more">Pokaż starsze</button>':'')||'<p class="empty">Nie masz jeszcze żadnego treningu.</p>'}
 function search(){const s=q.trim().toLowerCase();$('found').innerHTML=s?([...events.values(),...(db?.all()||[])].filter(e=>[e.title,e.cat,e.sport,e.note,...(e.ex||[]).map(x=>x.name)].join(' ').toLowerCase().includes(s)).sort((x,y)=>x.date<y.date?1:-1).slice(0,30).map(e=>row(e,1)).join('')||'<p class="empty">Nic nie pasuje. Spróbuj innego słowa.</p>'):''}
 
@@ -163,12 +165,12 @@ async function save(ev){ev.preventDefault();const v=vals(),go=$('form').querySel
   if(!v.title)v.title=type==='money'?v.cat:type==='train'?v.sport:T[type]}
  go.disabled=true;
  try{if(type==='cfg')await db.doc('settings/main').set(v);
-  else{const id=old?.id||db.collection('events').doc().id,e={...v,type,id,ts:old?.ts||Date.now()},{id:_,...body}=e;
+  else{const id=old?.id||db.collection('events').doc().id,e={...v,...(old?.garmin?{garmin:old.garmin}:{}),type,id,ts:old?.ts||Date.now()},{id:_,...body}=e;
    await ref(e).set(body);if(old&&ref(old).path!==ref(e).path)await ref(old).delete();
    if(type==='train')dropDraft();sel=v.date;view=sel.slice(0,7);ensure()}
   $('dlg').close();draw()}catch(x){go.disabled=false;fail(x?.code==='quota_exceeded'?'Baza jest pełna. Usuń stare wpisy i zapisz ponownie.':'Nie zapisało się. Sprawdź połączenie i spróbuj jeszcze raz.')}}
 const toast=(text,fn)=>{undo=fn||null;$('toast').firstElementChild.textContent=text;$('toast').lastElementChild.hidden=!fn;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,8000)};
-async function del(){const e=form.old;try{await ref(e).delete();if(e.type==='train')dropDraft();$('dlg').close();const{id,...b}=e;toast('Usunięto: '+(e.title||T[e.type]),()=>ref(e).set(b))}catch{fail('Nie udało się usunąć. Spróbuj jeszcze raz.')}}
+async function del(){const e=form.old;try{await ref(e).delete();if(e.type==='train')dropDraft();$('dlg').close();if(e.garmin&&gar)db.doc('settings/garmin').set({...gar,skip:[...(gar.skip||[]),e.garmin].slice(-300)});const{id,...b}=e;toast('Usunięto: '+(e.title||T[e.type]),()=>ref(e).set(b))}catch{fail('Nie udało się usunąć. Spróbuj jeszcze raz.')}}
 const byId=id=>events.get(id)||db?.all().find(e=>e.id===id);
 const go=k=>{sel=k;view=k.slice(0,7);ensure();draw()};
 
@@ -354,6 +356,32 @@ $('form').addEventListener('submit',save);$('dlg').addEventListener('close',()=>
 $('toast').lastElementChild.onclick=async()=>{$('toast').hidden=true;const f=undo;undo=null;await f?.()};
 
 
+// ---------- Garmin
+let gar=null,garBusy=false,garAuto=false;
+const GSPORT=t=>/strength/.test(t)?GYM:/ski|snowboard/.test(t)?'Narty':/swim/.test(t)?'Pływanie':/tennis|padel|squash/.test(t)?'Tenis':/run|treadmill/.test(t)?'Bieg':/cycl|bik|ride/.test(t)?'Rower':'Inne';
+const GERR={'brak-klucza':'Brakuje klucza GARMIN_KEY w sekretach Supabase.','zly-klucz':'Garmin nie przyjął klucza. Mógł wygasnąć, utwórz nowy.',limit:'Garmin prosi o przerwę. Spróbuj za godzinę.','brak-funkcji':'Nie znalazłem funkcji „garmin” w Supabase.',offline:'Brak internetu.',logowanie:'Wyloguj się i zaloguj ponownie.'};
+// Łączy aktywności z wpisami: najpierw odhacza plan, potem uzupełnia ręczny wpis, na końcu dodaje nowy.
+function garMerge(list,all,skip){const ch=new Map(),known=new Set(all.map(e=>e.garmin).filter(Boolean)),cur=all.map(e=>({...e}));let n=0;
+ for(const a of[...list].sort((x,y)=>x.start<y.start?-1:1)){const date=String(a.start).slice(0,10),type=String(a.type),sport=GSPORT(type),min=Math.round(a.s/6)/10,km=Math.round(a.m/10)/100;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||known.has(a.id)||skip.includes(a.id)||min<5||/breath|meditat|incident/.test(type)||(/walk/.test(type)&&min<30))continue;
+  const free=cur.filter(e=>e.type==='train'&&e.date===date&&!e.garmin),near=(x,y)=>!x||!y||Math.abs(x-y)<=.2*Math.max(x,y),dist=DIST.includes(sport)&&km>0;
+  let e=sport===GYM?free.find(x=>x.sport===GYM&&x.done):free.find(x=>!x.done&&x.sport===sport)||free.find(x=>!x.done&&x.sport==='Inne')||free.find(x=>x.done&&x.sport===sport&&(dist&&x.km?near(+x.km,km):near(+x.min,min)));
+  if(!e&&sport===GYM)continue; // siłownię wpisujesz w arkuszu, Garmin tylko dopisze czas i tętno
+  const hr=Math.round(a.hr)||undefined;
+  if(e){const plan=!e.done;Object.assign(e,{garmin:a.id,done:true,min:plan?min:e.min||min});if(plan)e.sport=sport;if(dist)e.km=plan?km:e.km||km;else if(plan)delete e.km;if(hr&&(plan||!e.hr))e.hr=hr}
+  else{e={type:'train',id:'garmin-'+a.id,garmin:a.id,date,title:String(a.name||sport).slice(0,80),sport,min,...(dist?{km}:{}),...(hr?{hr}:{}),done:true,note:'',ts:day(date).getTime()+432e5};cur.push(e)}
+  known.add(a.id);ch.set(e.id,e);n++}
+ return[...ch.values()]}
+async function garSync(auto){if(garBusy)return;garBusy=true;drawGar();
+ try{const first=!gar?.last,back=plus(today(),-60),from=first?back:[plus(key(new Date(gar.last)),-14),back].sort().at(-1),r=await db.garmin(from);
+  if(!r||r.error){if(!auto||r?.error==='zly-klucz')toast('Garmin: '+(GERR[r?.error]||'coś poszło nie tak ('+(r?.error||'brak odpowiedzi')+').'));return}
+  const ch=garMerge(r.activities||[],trains(),gar?.skip||[]);
+  await db.batch([...ch.map(e=>{const{id,...b}=e;return{path:ref(e).path,data:b}}),{path:'settings/garmin',data:{skip:gar?.skip||[],last:Date.now(),n:ch.length}}]);
+  if(!auto||ch.length)toast(ch.length?'Garmin: uzupełnione treningi: '+ch.length:'Garmin: nic nowego.')}
+ catch{if(!auto)toast('Garmin: nie udało się pobrać danych.')}finally{garBusy=false;drawGar()}}
+function drawGar(){$('gar').disabled=garBusy;$('gar').textContent=garBusy?'Pobieram…':'Pobierz z Garmina';$('garAt').textContent=gar?.last?'Garmin: '+new Date(gar.last).toLocaleString('pl-PL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}
+$('gar').onclick=()=>garSync();
+
 $('exp').onclick=async()=>{const name='kalendarz-kopia-'+today()+'.json',f=new File([JSON.stringify(Cloud.dump(),null,1)],name,{type:'application/json'});
  if(navigator.canShare?.({files:[f]})&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({files:[f]})}catch{}return}
  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};
@@ -366,6 +394,7 @@ $('out').onclick=async()=>{dropDraft();await Cloud.signOut();location.reload()};
 function run(session){$('gate').hidden=true;$('root').hidden=false;db=Cloud;
  try{if(localStorage.lens in LENS)lens=localStorage.lens}catch{}
  Cloud.open(session,net_);
+ watch(db.doc('settings/garmin'),d=>{gar=d.exists?d.data():null;drawGar()});
  watch(db.doc('settings/plans'),d=>plansDoc=d.exists?d.data().list:null);
  watch(db.doc('settings/main'),d=>cfg=d.exists?{...d.data()}:{});
  watch(db.collection('events'),x=>{events.clear();x.docs.forEach(d=>events.set(d.id,{...d.data(),type:'event',id:d.id}))});

@@ -118,7 +118,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
 .gym{display:grid;gap:36px;padding:28px max(16px,2.5vw) 40px}@media(min-width:900px){.gym{grid-template-columns:repeat(2,minmax(0,1fr))}.gym .full{grid-column:1/-1}}
 .wkn{display:flex;align-items:end;gap:14px;flex-wrap:wrap}.wkn .num{font-size:84px;line-height:.85}.wkn p{flex:1 1 160px;font-size:17px}
 .sheet .new{background:#fff;color:#1a1414;font-weight:600;padding:0 18px;min-height:52px;margin-top:18px}
-.gym select{margin-top:10px}.flt{margin:10px 0 4px}.flt [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.gbtn{display:flex;flex-wrap:wrap;gap:0 10px}.gbtn button:disabled{opacity:.7}#garAt{margin-top:8px;font-size:14px}.gym select{margin-top:10px}.flt{margin:10px 0 4px}.flt [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .day small.l{color:var(--ink);margin-top:3px}
 </style>
 <style>
@@ -152,7 +152,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
  <div id="pad" hidden><p><b id="pName"></b><button id="pLast" data-k="last" type="button"></button></p><div class="keys"></div></div>
 </div>
 <div id="vGym" hidden>
- <section class="sheet" aria-label="Ten tydzień"><div class="wkn" id="gWeek"></div><button class="new" data-add="train" data-now="1">Dodaj trening</button></section>
+ <section class="sheet" aria-label="Ten tydzień"><div class="wkn" id="gWeek"></div><div class="gbtn"><button class="new" data-add="train" data-now="1">Dodaj trening</button><button class="new" id="gar">Pobierz z Garmina</button></div><p id="garAt"></p></section>
  <div class="gym t-train">
   <section><h2>Postępy w ćwiczeniach</h2><div id="gPick"></div><div id="gProg"></div></section>
   <section><h2>Ostatnie tygodnie</h2><div id="gWeeks"></div></section>
