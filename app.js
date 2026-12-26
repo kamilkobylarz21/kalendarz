@@ -40,7 +40,7 @@ const target=k=>on(k,'train').length?+cfg.kcalTrain||0:+cfg.kcalRest||0;
 const bar=(l,v,p)=>`<div class="hb"><p><span>${esc(l)}</span><b>${v}</b></p><div class="track"><i style="width:${Math.max(0,Math.min(100,p))}%"></i></div></div>`;
 const dec=(x,n=1)=>(+x).toLocaleString('pl-PL',{maximumFractionDigits:n});
 const pace=e=>{if(!+e.min||!+e.km)return'';if(e.sport==='Bieg'){const s=Math.round(e.min*60/e.km);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' /km'}return e.sport==='Rower'?dec(e.km/e.min*60)+' km/h':''};
-const setTxt=s=>s.kg?dec(s.kg,2)+'×'+s.reps:s.reps+' powt.';
+const setTxt=s=>s.kg?dec(s.kg,3)+'×'+dec(s.reps):dec(s.reps)+' powt.';
 const norm=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
 const est=s=>s.kg?(s.reps===1?s.kg:s.kg*(1+s.reps/30)):0;
 const vol=e=>sum(e.ex||[],x=>sum(x.sets||[],s=>(s.kg||0)*s.reps));
@@ -94,7 +94,7 @@ function drawGym(){const all=trains(),done=all.filter(e=>e.done),W=k=>plus(k,-((
  $('gPick').innerHTML=names.size?`<select id="gEx" aria-label="Ćwiczenie">${[...names].map(([k,n])=>`<option value="${esc(k)}" ${k===gSel?'selected':''}>${esc(n)}</option>`).join('')}</select>`:'';
  if(!gSel)$('gProg').innerHTML='<p class="empty">Dodaj trening siłowy z ćwiczeniami, a zobaczysz tu ciężary, rekord i zmianę z treningu na trening.</p>';
  else{const hs=hist(gSel),kg=hs.some(x=>x.sets.some(s=>s.kg)),m=s=>kg?est(s):s.reps,top=x=>x.sets.reduce((a,s)=>m(s)>m(a)?s:a),best=hs.map(x=>({...x,s:top(x)})),rec=best.reduce((a,x)=>m(x.s)>=m(a.s)?x:a),mx=m(rec.s)||1,hv=hs.flatMap(x=>x.sets.map(s=>({s,date:x.date}))).reduce((a,x)=>(x.s.kg||0)>(a.s.kg||0)||((x.s.kg||0)===(a.s.kg||0)&&x.s.reps>a.s.reps)?x:a);
-  $('gProg').innerHTML=`<p class="num big">${kg?dec(hv.s.kg,2)+' kg × '+hv.s.reps:hv.s.reps+' powt.'}</p><p class="mut">${kg?'Najcięższa seria':'Najwięcej powtórzeń'}, ${short(hv.date)}${kg?`. Szacowany maksymalny ciężar na 1 powtórzenie: ${dec(mx)} kg`:''}</p>`+best.slice(0,8).map(x=>bar(short(x.date),x.sets.map(setTxt).join(', '),m(x.s)/mx*100)).join('')+`<p class="mut" style="margin-top:8px">Pasek pokazuje ${kg?'szacowane maksimum':'najlepszą serię'} z danego dnia względem rekordu.</p>`}
+  $('gProg').innerHTML=`<p class="num big">${kg?dec(hv.s.kg,3)+' kg × '+dec(hv.s.reps):dec(hv.s.reps)+' powt.'}</p><p class="mut">${kg?'Najcięższa seria':'Najwięcej powtórzeń'}, ${short(hv.date)}${kg?`. Szacowany maksymalny ciężar na 1 powtórzenie: ${dec(mx)} kg`:''}</p>`+best.slice(0,8).map(x=>bar(short(x.date),x.sets.map(setTxt).join(', '),m(x.s)/mx*100)).join('')+`<p class="mut" style="margin-top:8px">Pasek pokazuje ${kg?'szacowane maksimum':'najlepszą serię'} z danego dnia względem rekordu.</p>`}
  const ws=[...Array(8)].map((_,i)=>plus(now,-7*i)).map(w=>({w,...wk(w)}));while(ws.length>1&&!ws.at(-1).n)ws.pop();const mw=Math.max(1,...ws.map(x=>x.n));
  $('gWeeks').innerHTML=ws.map(x=>bar(short(x.w)+' – '+short(plus(x.w,6)),x.n,x.n/mw*100)+(x.t?`<p class="mut">${x.t}</p>`:'')).join('');
  const sp=[...new Set(all.map(e=>e.sport))];if(!sp.includes(gFlt))gFlt='';
@@ -113,7 +113,7 @@ const str=x=>x==null||x===''?'':String(x).replace('.',',');
 const ex0=l=>(l||[]).map(x=>({name:x.name||'',tempo:x.tempo||'',rest:str(x.rest),more:!!(x.tempo||x.rest),sets:(x.sets||[]).map(s=>({kg:str(s.kg),reps:str(s.reps)}))}));
 const hint=x=>{const l=hist(x.name,form.id)[0];return l?`Ostatnio (${short(l.date)}): ${esc(l.sets.map(setTxt).join(', '))} <button type="button" data-x="last">Wstaw</button>`:''};
 function drawEx(f){const o=(n,l,v,i,k,a='')=>`<input data-f="${n}" ${k==null?'':`data-k="${k}"`} aria-label="${l}" placeholder="${l}" value="${esc(v)}" autocomplete="off" ${a}>`;
- $('exs').innerHTML=form.ex.map((x,i)=>`<div class="ex" data-i="${i}"><div class="nm">${o('name','Ćwiczenie',x.name,i,null,'list="exl"')}<button type="button" class="x" data-x="rm" aria-label="Usuń ćwiczenie">×</button></div><p class="hint">${hint(x)}</p>${x.sets.length?'<div class="st hd"><span></span><span>kg</span><span>powtórzenia</span></div>':''}${x.sets.map((s,k)=>`<div class="st"><span>${k+1}</span>${o('kg','kg',s.kg,i,k,'inputmode="decimal"')}${o('reps','powt.',s.reps,i,k,'inputmode="numeric"')}<button type="button" class="x" data-x="rs" data-k="${k}" aria-label="Usuń serię ${k+1}">×</button></div>`).join('')}${x.more?`<div class="two"><label>Tempo${o('tempo','np. 2011',x.tempo,i,null)}</label><label>Przerwa, s${o('rest','np. 90',x.rest,i,null,'inputmode="numeric"')}</label></div>`:''}<div class="bt"><button type="button" data-x="add">+ Seria</button>${x.more?'':'<button type="button" data-x="more">Tempo i przerwa</button>'}</div></div>`).join('')+'<button type="button" id="addex">+ Ćwiczenie</button>';
+ $('exs').innerHTML=form.ex.map((x,i)=>`<div class="ex" data-i="${i}"><div class="nm">${o('name','Ćwiczenie',x.name,i,null,'list="exl"')}<button type="button" class="x" data-x="rm" aria-label="Usuń ćwiczenie">×</button></div><p class="hint">${hint(x)}</p>${x.sets.length?'<div class="st hd"><span></span><span>kg</span><span>powtórzenia</span></div>':''}${x.sets.map((s,k)=>`<div class="st"><span>${k+1}</span>${o('kg','kg',s.kg,i,k,'inputmode="decimal"')}${o('reps','powt.',s.reps,i,k,'inputmode="decimal"')}<button type="button" class="x" data-x="rs" data-k="${k}" aria-label="Usuń serię ${k+1}">×</button></div>`).join('')}${x.more?`<div class="two"><label>Tempo${o('tempo','np. 2011',x.tempo,i,null)}</label><label>Przerwa, s${o('rest','np. 90',x.rest,i,null,'inputmode="numeric"')}</label></div>`:''}<div class="bt"><button type="button" data-x="add">+ Seria</button>${x.more?'':'<button type="button" data-x="more">Tempo i przerwa</button>'}</div></div>`).join('')+'<button type="button" id="addex">+ Ćwiczenie</button>';
  if(f)$('exs').querySelector(f)?.focus()}
 function bySport(){const s=$('f_sport').value;$('exw').hidden=s!==GYM;$('f_km').closest('label').hidden=!DIST.includes(s);if(s===GYM&&!form.ex.length)form.ex=ex0([{sets:[{}]}]);drawEx()}
 function open(type,e,vals){const isNew=!e;form={type,id:e?.id||null,old:e||null};
@@ -147,9 +147,9 @@ async function save(ev){ev.preventDefault();const v=vals(),go=$('form').querySel
    for(const x of form.ex){const name=x.name.trim().replace(/\s+/g,' '),sets=[];
     for(const s of x.sets){const kg=N(s.kg),reps=N(s.reps);if(kg==null&&reps==null)continue;
      if(!name)return fail('Wpisz nazwę ćwiczenia przy każdej serii.');
-     if(!Number.isInteger(reps)||reps<1||(kg!=null&&!(kg>=0&&kg<1000)))return fail('Sprawdź serie w: '+name+'. Każda potrzebuje liczby powtórzeń.');
+     if(!Number.isInteger(reps*2)||reps<=0||(kg!=null&&!(kg>=0&&kg<1000)))return fail('Sprawdź serie w: '+name+'. Każda potrzebuje liczby powtórzeń, np. 9 albo 9,5.');
      sets.push(kg?{kg,reps}:{reps})}
-    if(!name)continue;const rest=N(x.rest);if(rest!=null&&!(rest>=0))return fail('Sprawdź przerwę w: '+name+'.');
+    if(!name)continue;const rt=x.rest.replace(/\s/g,'').replace('–','-');if(rt&&!/^\d+(-\d+)?$/.test(rt))return fail('Sprawdź przerwę w: '+name+'. Wpisz np. 90 albo 180-240.');const rest=rt.includes('-')?rt:+rt;
     out.push({name,sets,...(x.tempo.trim()?{tempo:x.tempo.trim()}:{}),...(rest?{rest}:{})})}
    if(out.length)v.ex=out}}
  if(type!=='cfg'){if(!v.date)return fail('Wybierz datę.');if(type==='money'&&!v.amount)return fail('Wpisz kwotę.');if(type==='food'&&v.kcal==null)return fail('Wpisz kalorie, choćby na oko.');
