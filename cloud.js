@@ -136,7 +136,11 @@ window.Cloud = (() => {
     async restore(o) {
       const ok = /^(settings\/(main|plans)|events\/[\w.-]+|log\/\d{4}-\d{2}\/items\/[\w.-]+)$/;
       if (o?.app !== 'kalendarz-zycia' || !Array.isArray(o.docs) || !o.docs.every(d => ok.test(d.path) && d.data && typeof d.data === 'object')) throw new Error('format');
-      await commit([...new Map(o.docs.map(d => [d.path, { path: d.path, data: d.data }])).values()]);
+      const list = new Map(o.docs.map(d => [d.path, { path: d.path, data: d.data }]));
+      // Plany się dopisują: istniejące zostają bez zmian, nowe trafiają na początek.
+      const P = 'settings/plans', mine = docs.get(P)?.list, add = list.get(P)?.data.list;
+      if (mine?.length && Array.isArray(add)) list.set(P, { path: P, data: { list: [...add.filter(x => !mine.some(y => y.id === x.id)), ...mine] } });
+      await commit([...list.values()]);
       return o.docs.length;
     }
   };
