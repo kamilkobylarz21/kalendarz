@@ -1,0 +1,1 @@
+{"name":"Kalendarz życia","short_name":"Kalendarz","lang":"pl","start_url":"./","scope":"./","display":"standalone","background_color":"#c8201f","theme_color":"#c8201f","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
