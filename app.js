@@ -169,8 +169,9 @@ const go=k=>{sel=k;view=k.slice(0,7);ensure();draw()};
 
 
 // ---------- Arkusz: wiersze = ćwiczenia z planu, kolumny = treningi
-let plansDoc=null,pSel='',toEnd=true,extra=false,cols=10,cur=null,padHit=0,col=null;
+let plansDoc=null,pSel='',toEnd=true,extra=false,cols=8,cur=null,padHit=0,col=null;
 try{pSel=localStorage.getItem('kz-plan')||'';col=JSON.parse(localStorage.getItem('kz-kolumna'))}catch{}
+let more={};const cmOpen=new Set(); // dodatkowe wiersze serii i otwarte komentarze
 const setCol=c=>{col=c;try{c?localStorage.setItem('kz-kolumna',JSON.stringify(c)):localStorage.removeItem('kz-kolumna')}catch{}};
 const cellTxt=x=>x?[(x.sets||[]).map(setTxt).join(', '),x.note?'('+x.note+')':''].filter(Boolean).join(' '):'';
 // "12x17.5, 8x20 i 6x20 (komentarz)", "3x12x40", "6, 6" -> serie + komentarz. Zwraca null, gdy zapis jest niejasny.
@@ -193,9 +194,9 @@ const plans=()=>{if(plansDoc?.length)return plansDoc;
 const savePlans=l=>db.doc('settings/plans').set({list:l});
 const ofPlan=(p,e)=>isGym(e)&&[p.name,...(p.alias||[])].some(n=>norm(n)===norm(e.title));
 const blank=(p,c)=>({type:'train',sport:GYM,title:p.name,date:c.date,done:c.date<=today(),note:'',ex:[],ts:c.ts,id:c.id});
-const lines=v=>Math.max(1,Math.ceil(String(v).length/14));
+const lines=v=>Math.max(1,Math.ceil(String(v).length/12));
 
-function drawSheet(){if(document.activeElement?.closest?.('#sheet')&&!toEnd)return;
+function drawSheet(force){if(document.activeElement?.matches?.('#sheet textarea,#sheet input[data-f]')&&!toEnd&&!force)return;if(!toEnd&&!force&&$('sheet').querySelector('.bad'))return;
  const ps=plans(),p=ps.find(x=>x.id===pSel)||ps[0];pSel=p?.id||'';
  $('sPlans').innerHTML=ps.map(x=>`<button data-plan="${esc(x.id)}" aria-pressed="${x.id===pSel}">${esc(x.name)}</button>`).join('')+'<button data-sh="newplan">+ Plan</button>';
  $('sAct').hidden=!p;if(!p){$('sheet').innerHTML='<p class="empty" style="padding:16px">Dodaj pierwszy plan: nazwę treningu i listę ćwiczeń.</p>';return}
@@ -204,42 +205,66 @@ function drawSheet(){if(document.activeElement?.closest?.('#sheet')&&!toEnd)retu
  const list=all.slice(-cols).concat(c||[]),names=new Set(p.rows.map(r=>norm(r.name))),old=new Map();
  all.forEach(e=>(e.ex||[]).forEach(x=>{const k=norm(x.name);if(!names.has(k))old.set(k,x.name)}));
  const at=(e,n)=>(e.ex||[]).find(x=>norm(x.name)===norm(n));
- const tr=(name,sub,o)=>`<tr${o?' class="old"':''}><th scope="row"><button data-row="${esc(name)}" ${o?'data-old="1"':''}>${esc(name)}${sub?`<small>${esc(sub)}</small>`:''}</button></th>${list.map((e,i)=>{const v=cellTxt(at(e,name));let pv='';if(e===c)for(let j=i-1;j>=0&&!pv;j--)pv=(at(list[j],name)?.sets||[]).map(setTxt).join(', ');
-  return`<td><textarea data-t="${esc(e.id)}" data-n="${esc(name)}" data-v="${esc(v)}" rows="${lines(v||pv)}" ${pv?`placeholder="${esc(pv)}"`:''} aria-label="${esc(name+', '+short(e.date))}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" ${touch?'inputmode="none"':''}>${esc(v)}</textarea></td>`}).join('')}</tr>`;
+ // Jedno ćwiczenie = tyle wierszy, ile serii; każdy trening = dwie kolumny (powtórzenia, kg).
+ const lastE=list.at(-1),live=c||(lastE?.date===today()?lastE:null);
+ const tr=(name,sub,o)=>{const xs=list.map(e=>at(e,name)),k0=norm(name),sets=Math.max(0,...xs.map(x=>x?.sets?.length||0)),n=Math.max(sets||3,more[k0]||0),cm=cmOpen.has(k0)||xs.some(x=>x?.note);
+  let pv=[];for(let j=list.length-2;j>=0&&!pv.length;j--)pv=xs[j]?.sets||[];
+  const inp2=(e,k,f,v,p)=>`<input data-t="${esc(e.id)}" data-n="${esc(name)}" data-k="${k}" data-f="${f}" data-v="${esc(v)}" value="${esc(v)}" ${p?`placeholder="${esc(p)}"`:''} aria-label="${esc(name+', '+short(e.date)+', seria '+(k+1)+', '+(f==='kg'?'kg':'powtórzenia'))}" autocomplete="off" inputmode="${touch?'none':'decimal'}">`;
+  let h='';for(let k=0;k<n;k++)h+=`<tr class="${k?'':'first'}${o?' old':''}">${k?'':`<th scope="row" rowspan="${n+(cm?1:0)}"><button data-row="${esc(name)}" ${o?'data-old="1"':''}>${esc(name)}${sub?`<small>${esc(sub)}</small>`:''}</button></th>`}${list.map((e,i)=>{const q=xs[i]?.sets?.[k],p=e===live?pv[k]:null;return`<td class="r">${inp2(e,k,'reps',q?.reps??'',p?.reps)}</td><td class="k">${inp2(e,k,'kg',q?.kg??'',p?.kg)}</td>`}).join('')}</tr>`;
+  if(cm)h+=`<tr class="cm${o?' old':''}">${list.map((e,i)=>`<td class="k" colspan="2"><textarea data-t="${esc(e.id)}" data-n="${esc(name)}" data-cm="1" data-v="${esc(xs[i]?.note||'')}" rows="${lines(xs[i]?.note||'')}" aria-label="${esc('Komentarz: '+name+', '+short(e.date))}">${esc(xs[i]?.note||'')}</textarea></td>`).join('')}</tr>`;
+  return h};
  const y=today().slice(0,4),box=$('sheet'),x0=box.scrollLeft;
- box.innerHTML=`<table><thead><tr><th scope="col">${all.length>cols?'<button data-sh="more">Starsze</button>':'Ćwiczenie'}</th>${list.map(e=>e===c?`<th scope="col" class="new"><input type="date" id="sDate" value="${esc(e.date)}" aria-label="Data nowego treningu"></th>`:`<th scope="col"><button data-id="${esc(e.id)}">${short(e.date)}${e.date.slice(0,4)===y?'':' '+e.date.slice(0,4)}</button></th>`).join('')}</tr></thead><tbody>${p.rows.map(r=>tr(r.name,[r.tempo,r.rest?r.rest+' s':''].filter(Boolean).join(', '))).join('')}${extra?[...old.values()].map(n=>tr(n,'',1)).join(''):''}<tr class="nt"><th scope="row">Notatka</th>${list.map(e=>`<td><textarea data-t="${esc(e.id)}" data-note="1" data-v="${esc(e.note||'')}" rows="${lines(e.note||'')}" aria-label="Notatka, ${short(e.date)}">${esc(e.note||'')}</textarea></td>`).join('')}</tr></tbody></table>`;
+ box.innerHTML=`<table><thead><tr><th scope="col" rowspan="2">${all.length>cols?'<button data-sh="more">Starsze</button>':'Ćwiczenie'}</th>${list.map(e=>e===c?`<th scope="colgroup" colspan="2" class="new"><label>${short(e.date)} ▾<input type="date" id="sDate" value="${esc(e.date)}" aria-label="Data nowego treningu"></label></th>`:`<th scope="colgroup" colspan="2"><button data-id="${esc(e.id)}">${short(e.date)}${e.date.slice(0,4)===y?'':' '+e.date.slice(0,4)}</button></th>`).join('')}</tr><tr class="sub">${list.map(()=>'<th scope="col" class="r">powt.</th><th scope="col" class="k">kg</th>').join('')}</tr></thead><tbody>${p.rows.map(r=>tr(r.name,[r.tempo,r.rest?r.rest+' s':''].filter(Boolean).join(', '))).join('')}${extra?[...old.values()].map(n=>tr(n,'',1)).join(''):''}<tr class="nt first"><th scope="row">Notatka</th>${list.map(e=>`<td class="k" colspan="2"><textarea data-t="${esc(e.id)}" data-note="1" data-v="${esc(e.note||'')}" rows="${lines(e.note||'')}" aria-label="Notatka, ${short(e.date)}">${esc(e.note||'')}</textarea></td>`).join('')}</tr></tbody></table>`;
  $('sOld').hidden=!old.size;$('sOld').textContent=(extra?'Ukryj':'Pokaż')+' ćwiczenia spoza planu ('+old.size+')';
  $('sAdd').textContent=c?'Usuń pustą kolumnę':'+ Trening';
  box.scrollLeft=toEnd?1e6:x0;toEnd=false}
 
 const planNow=()=>plans().find(x=>x.id===pSel);
-function commitCell(a){if(!a||a.value===a.dataset.v)return true;const p=planNow(),c=col?.id===a.dataset.t?col:null,e=trains().find(x=>x.id===a.dataset.t)||(c&&blank(p,c));if(!e)return true;
- const prev=trains().some(x=>x.id===e.id)?e:null,b={...e,ex:(e.ex||[]).map(x=>({...x}))};
+const group=a=>[...$('sheet').querySelectorAll('input[data-f]')].filter(x=>x.dataset.t===a.dataset.t&&x.dataset.n===a.dataset.n);
+// Zapisuje całe ćwiczenie z jednego treningu. Zwraca false, gdy któreś pole ma niejasną wartość.
+function commitCell(a){if(!a)return true;const g=a.dataset.f?group(a):[a];if(g.every(x=>x.value===x.dataset.v))return true;
+ const p=planNow(),c=col?.id===a.dataset.t?col:null,found=trains().find(x=>x.id===a.dataset.t),e=found||(c&&blank(p,c));if(!e)return true;
+ const b={...e,ex:(e.ex||[]).map(x=>({...x}))};
  if(a.dataset.note)b.note=a.value.trim();
- else{const r=parseCell(a.value),n=norm(a.dataset.n);a.classList.toggle('bad',!r);
-  if(!r){toast('Nie rozumiem „'+a.value.trim().slice(0,40)+'”. Wpisz np. 12x17.5, 8x20.');return false}
-  const i=b.ex.findIndex(x=>norm(x.name)===n),pr=p.rows.find(x=>norm(x.name)===n);
-  if(!r.sets.length&&!r.note){if(i>=0)b.ex.splice(i,1)}
-  else{const x=i>=0?b.ex[i]:{name:a.dataset.n,...(pr?.tempo?{tempo:pr.tempo}:{}),...(pr?.rest?{rest:pr.rest}:{})};x.sets=r.sets;if(r.note)x.note=r.note;else delete x.note;
-   if(i<0){b.ex.push(x);const o=y=>{const k=p.rows.findIndex(z=>norm(z.name)===norm(y.name));return k<0?99:k};b.ex.sort((u,w)=>o(u)-o(w))}}
-  a.value=cellTxt(b.ex.find(x=>norm(x.name)===n));a.rows=lines(a.value)}
- a.dataset.v=a.value;const{id,...body}=b;ref(b).set(body);
- if(prev&&prev.date!==today()){const{id:_,...pb}=prev;toast('Zmieniono trening z '+short(prev.date),()=>ref(prev).set(pb))}
+ else{const n=norm(a.dataset.n),i=b.ex.findIndex(x=>norm(x.name)===n),pr=p.rows.find(x=>norm(x.name)===n),x=i>=0?b.ex[i]:{name:a.dataset.n,...(pr?.tempo?{tempo:pr.tempo}:{}),...(pr?.rest?{rest:pr.rest}:{}),sets:[]};
+  if(a.dataset.cm){x.note=a.value.trim();if(!x.note)delete x.note}
+  else{const sets=[];let ok=true;g.forEach(q=>q.classList.remove('bad'));
+   for(let k=0;k<g.length;k+=2){const[R,K]=[g[k],g[k+1]],rv=R.value.trim(),kv=K.value.trim().replace(',','.');
+    if(/x|×|,\s/i.test(rv)){const z=parseCell(rv);if(z?.sets.length){sets.push(...z.sets);if(z.note)x.note=z.note;continue}R.classList.add('bad');ok=false;continue}
+    const reps=+rv.replace(',','.'),kg=+kv;
+    if(!rv){if(kv)R.classList.add('bad');continue} // same kilogramy: czekamy na powtórzenia
+    if(!(reps>0&&reps<=200&&Number.isInteger(reps*2))){R.classList.add('bad');ok=false}
+    else if(kv&&!(kg>=0&&kg<1000)){K.classList.add('bad');ok=false}
+    else sets.push(kg?{kg,reps}:{reps})}
+   if(!ok){toast('Sprawdź czerwone pole. Wpisz samą liczbę, np. 12 albo 17.5.');return false}
+   x.sets=sets}
+  if(!x.sets?.length&&!x.note){if(i>=0)b.ex.splice(i,1)}
+  else if(i<0){b.ex.push(x);const o=y=>{const k=p.rows.findIndex(z=>norm(z.name)===norm(y.name));return k<0?99:k};b.ex.sort((u,w)=>o(u)-o(w))}}
+ g.forEach(q=>q.dataset.v=q.value);
+ if(!found&&!b.ex.length&&!b.note)return true;
+ const{id,...body}=b;ref(b).set(body);
+ if(found&&e.date!==today()){const{id:_,...pb}=e;toast('Zmieniono trening z '+short(e.date),()=>ref(e).set(pb))}
  return true}
 
 const touch=matchMedia('(pointer:coarse)').matches;
-function pad(a){cur=a;const on=!!a&&touch&&a.inputMode==='none';$('pad').hidden=!on;document.body.classList.toggle('padon',on);if(!on)return;
- $('pName').textContent=a.dataset.n;const l=hist(a.dataset.n,a.dataset.t)[0];$('pLast').hidden=!l;if(l){$('pLast').textContent='Ostatnio: '+l.sets.map(setTxt).join(', ');$('pLast').dataset.v=l.sets.map(setTxt).join(', ')}
+function pad(a){cur=a;const on=!!a&&touch;$('pad').hidden=!on;document.body.classList.toggle('padon',on);if(!on)return;
+ $('pName').textContent=a.dataset.n+', seria '+(+a.dataset.k+1)+', '+(a.dataset.f==='kg'?'kg':'powtórzenia');const l=hist(a.dataset.n,a.dataset.t)[0];$('pLast').hidden=!l;if(l)$('pLast').textContent='Ostatnio: '+l.sets.map(setTxt).join(', ');
  requestAnimationFrame(()=>a.scrollIntoView({block:'center',inline:'nearest'}))}
-const below=a=>{const td=a.closest('td'),i=td.cellIndex;for(let r=td.parentElement.nextElementSibling;r;r=r.nextElementSibling){const x=r.cells[i]?.querySelector('textarea[data-n]');if(x)return x}return null};
-function key_(k){const a=cur;if(!a)return;padHit=Date.now();
- const put=s=>{a.focus();a.setRangeText(s,a.selectionStart,a.selectionEnd,'end');a.rows=lines(a.value||a.placeholder)};
- if(k==='del'){a.focus();const s=a.selectionStart,e=a.selectionEnd,b=a.value.slice(0,s);const n=s!==e?0:/, $/.test(b)?2:1;a.setRangeText('',Math.max(0,s-n),e,'end')}
- else if(k==='next'){padHit=0;const n=below(a);if(!commitCell(a))return;n?n.focus():a.blur()}
+const nextCell=a=>{const l=[...$('sheet').querySelectorAll('input[data-f]')].filter(x=>x.dataset.t===a.dataset.t);return l[l.indexOf(a)+1]||null};
+const pickCell=(t,n,k,f)=>[...$('sheet').querySelectorAll(f==='cm'?'textarea[data-cm]':`input[data-f=${f}][data-k="${k}"]`)].find(x=>x.dataset.t===t&&norm(x.dataset.n)===norm(n));
+// Dalej: powtórzenia -> kg -> następna seria. Puste kg przy wpisanych powtórzeniach bierze ciężar z ostatniego razu.
+function goNext(a){if(a.dataset.f==='kg'&&!a.value&&a.placeholder&&group(a)[+a.dataset.k*2].value)a.value=a.placeholder;
+ if(!commitCell(a))return;const n=nextCell(a);n?n.focus():a.blur()}
+function key_(k){const a=cur;if(!a)return;padHit=Date.now();const{t,n}=a.dataset;
+ if(k==='del'){a.focus();const s=a.selectionStart,e=a.selectionEnd;a.setRangeText('',s!==e?s:Math.max(0,s-1),e,'end')}
+ else if(k==='next'){padHit=0;goNext(a)}
  else if(k==='ok'){padHit=0;a.blur()}
- else if(k==='abc'){padHit=0;const v=a.selectionStart;a.inputMode='text';a.dataset.abc=1;a.blur();a.focus();a.setSelectionRange(v,v)}
- else if(k==='last'){a.value=$('pLast').dataset.v;put('')}
- else put(k)}
+ else if(k==='set'){if(!commitCell(a))return;const g=group(a);let i=0;while(i<g.length&&(g[i].value||g[i+1].value))i+=2;
+  if(i>=g.length){more[norm(n)]=g.length/2+1;drawSheet(true)}pickCell(t,n,i/2,'reps')?.focus()}
+ else if(k==='cm'){padHit=0;if(!commitCell(a))return;cmOpen.add(norm(n));drawSheet(true);pickCell(t,n,0,'cm')?.focus()}
+ else if(k==='last'){const l=hist(n,t)[0];if(!l)return;if(group(a).length/2<l.sets.length){more[norm(n)]=l.sets.length;commitCell(a);drawSheet(true)}
+  const g=group(a);g.forEach((q,i)=>{const z=l.sets[i>>1];q.value=z?(i%2?z.kg??'':z.reps):''});commitCell(g[0]);(g[l.sets.length*2-1]||g[0]).focus()}
+ else{a.focus();a.setRangeText(k,a.selectionStart,a.selectionEnd,'end');a.classList.remove('bad')}}
 
 const F=(title,body)=>{$('form').innerHTML=`<h2 id="fh">${title}</h2>${body}<p class="w err" id="ferr" role="alert" hidden></p><div class="act"><button type="button" id="cancel">Anuluj</button><button class="go">Zapisz</button></div>`;if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0};
 function openRow(name,old){const r=old?null:planNow().rows.find(x=>x.name===name);form={type:'row',name:name||'',oldRow:!!old};
@@ -270,29 +295,29 @@ async function savePlan(v){const seen=new Set(),names=v.rows.split('\n').map(s=>
  $('dlg').close();pSel=q.id;toEnd=true;await savePlans(p?ps.map(x=>x===p?q:x):[...ps,q]);toast('Zapisano plan',()=>savePlans(was))}
 
 function sheetClick(b,d){
- if(d.plan){commitCell(cur);pSel=d.plan;try{localStorage.setItem('kz-plan',pSel)}catch{}toEnd=true;cols=10;extra=false;drawSheet();return true}
+ if(d.plan){commitCell(cur);pSel=d.plan;try{localStorage.setItem('kz-plan',pSel)}catch{}toEnd=true;cols=8;more={};cmOpen.clear();extra=false;drawSheet();return true}
  if(d.row!=null){openRow(d.row,d.old);return true}
  if(d.sh==='newplan'){openPlan(true);return true}
  if(d.sh==='plan'){openPlan();return true}
  if(d.sh==='row'){openRow('');return true}
  if(d.sh==='more'){cols+=15;drawSheet();return true}
  if(d.sh==='old'){extra=!extra;drawSheet();return true}
- if(d.sh==='add'){const c=col?.plan===pSel;setCol(c?null:{id:crypto.randomUUID(),plan:pSel,date:today(),ts:Date.now()});toEnd=true;drawSheet();if(!c)$('sheet').querySelector(`textarea[data-t="${col.id}"]`)?.focus();return true}
+ if(d.sh==='add'){const c=col?.plan===pSel;setCol(c?null:{id:crypto.randomUUID(),plan:pSel,date:today(),ts:Date.now()});toEnd=true;drawSheet();if(!c)$('sheet').querySelector(`input[data-t="${col.id}"]`)?.focus();return true}
  if(d.sh==='delplan'){if(!d.sure){d.sure=1;b.textContent='Na pewno usunąć? Treningi zostaną.';return true}const was=plans(),l=was.filter(x=>x.id!==pSel);$('dlg').close();pSel='';toEnd=true;savePlans(l);toast('Usunięto plan',()=>savePlans(was));return true}
  return false}
-document.querySelector('.keys').innerHTML=[['7'],['8'],['9'],['del','⌫'],['4'],['5'],['6'],['x','×','hi'],['1'],['2'],['3'],[', ','+ seria','hi w2'],['.','.'],['0'],['abc','ABC','w2'],['next','Dalej ↓','hi w2']].map(([k,l,c])=>`<button type="button" data-k="${k}" class="${c||''}">${l||k}</button>`).join('')+'<button type="button" data-k="ok" class="w2" style="grid-column:1/-1;min-height:40px">Gotowe</button>';
-$('sheet').addEventListener('focusin',e=>{const a=e.target;if(a.matches('textarea[data-n]'))pad(a);else pad(null)});
-$('sheet').addEventListener('focusout',e=>{const a=e.target;if(!a.matches('textarea'))return;setTimeout(()=>{
- if(Date.now()-padHit<400&&document.activeElement!==a&&!document.activeElement?.closest?.('#sheet')){a.focus();return}
- if(document.activeElement===a)return;commitCell(a);if(a.dataset.abc){delete a.dataset.abc;a.inputMode='none'}
- if(!document.activeElement?.closest?.('#sheet')){pad(null);if(!a.classList.contains('bad'))drawSheet()}},0)});
-$('sheet').addEventListener('input',e=>{if(e.target.matches('textarea')){e.target.rows=lines(e.target.value||e.target.placeholder);e.target.classList.remove('bad')}});
-$('sheet').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('textarea[data-n]')){e.preventDefault();const n=below(e.target);if(commitCell(e.target))n?n.focus():e.target.blur()}});
-$('sheet').addEventListener('change',e=>{if(e.target.id==='sDate'&&e.target.value&&col)setCol({...col,date:e.target.value})});
+document.querySelector('.keys').innerHTML=[['7'],['8'],['9'],['del','⌫'],['4'],['5'],['6'],['set','+ seria','w2'],['1'],['2'],['3'],['cm','Komentarz','w3'],['.'],['0'],['ok','Gotowe','w2'],['next','Dalej →','hi w2']].map(([k,l,c])=>`<button type="button" data-k="${k}" class="${c||''}">${l||k}</button>`).join('');
+$('sheet').addEventListener('focusin',e=>{const a=e.target;if(a.matches('input[data-f]')){pad(a);Date.now()-padHit<400?a.setSelectionRange(99,99):a.select()}else pad(null)});
+$('sheet').addEventListener('focusout',e=>{const a=e.target;if(!a.matches('textarea,input[data-f]'))return;setTimeout(()=>{const act=document.activeElement,inS=act?.closest?.('#sheet');
+ if(a.isConnected&&Date.now()-padHit<400&&!inS){a.focus();return}
+ if(act===a)return;if(a.isConnected)commitCell(a);
+ if(!inS){pad(null);if(!$('sheet').querySelector('.bad'))drawSheet()}},0)});
+$('sheet').addEventListener('input',e=>{const a=e.target;if(a.matches('textarea'))a.rows=lines(a.value);a.classList.remove('bad')});
+$('sheet').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input[data-f]')){e.preventDefault();goNext(e.target)}});
+$('sheet').addEventListener('change',e=>{if(e.target.id==='sDate'&&e.target.value&&col){setCol({...col,date:e.target.value});drawSheet(true)}});
 $('pad').addEventListener('touchstart',e=>e.preventDefault(),{passive:false});$('pad').addEventListener('mousedown',e=>e.preventDefault());
 $('pad').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-k]');if(b)key_(b.dataset.k)});
-addEventListener('pagehide',()=>commitCell(document.activeElement?.closest?.('#sheet textarea')));
-document.addEventListener('visibilitychange',()=>{if(document.hidden)commitCell(document.activeElement?.closest?.('#sheet textarea'))});
+addEventListener('pagehide',()=>commitCell(document.activeElement?.closest?.('#sheet textarea,#sheet input[data-f]')));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)commitCell(document.activeElement?.closest?.('#sheet textarea,#sheet input[data-f]'))});
 
 $('add').innerHTML=Object.entries(T).map(([k,l])=>`<button data-add="${k}">${l}</button>`).join('');
 document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
