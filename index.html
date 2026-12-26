@@ -59,7 +59,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
 .tabs{display:flex;gap:4px;padding:8px max(12px,2vw) 0}
 .tabs button{flex:1;max-width:220px;font-weight:600;border-bottom:3px solid transparent;border-radius:0}.tabs [aria-pressed=true]{border-color:var(--red)}
 </style>
-<nav class="tabs" aria-label="Widok"><button data-tab="cal" aria-pressed="true">Kalendarz</button><button data-tab="gym" aria-pressed="false">Dziennik treningowy</button></nav>
+<nav class="tabs" aria-label="Widok"><button data-tab="cal" aria-pressed="true">Kalendarz</button><button data-tab="sheet" aria-pressed="false">Arkusz</button><button data-tab="gym" aria-pressed="false">Dziennik</button></nav>
 <p id="msg" role="status">Wczytuję Twoje wpisy…</p>
 <div id="vCal">
 <div class="app">
@@ -121,6 +121,32 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
 .gym select{margin-top:10px}.flt{margin:10px 0 4px}.flt [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .day small.l{color:var(--ink);margin-top:3px}
 </style>
+<style>
+.sTop{padding:14px max(12px,2vw) 10px;display:grid;gap:10px}.sTop [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#sAct{display:flex;gap:8px;flex-wrap:wrap}#sAct button{padding:0 16px;font-weight:600;background:var(--soft)}#sAct .go{background:var(--red);color:#fff}
+#sheet{overflow-x:auto;border-block:1px solid var(--line)}#sheet table{border-collapse:separate;border-spacing:0;font-size:15px}
+#sheet th,#sheet td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0;vertical-align:top;width:134px;min-width:134px;height:1px}
+#sheet th:first-child{position:sticky;left:0;z-index:1;background:var(--bg);width:116px;min-width:116px;text-align:left;font-weight:600;box-shadow:1px 0 0 var(--mut)}
+#sheet thead th{background:var(--soft);padding:0;height:44px;vertical-align:middle;font-weight:600}#sheet thead th:first-child{background:var(--soft);padding-left:8px}
+#sheet th button{width:100%;padding:7px 8px;text-align:left;font-weight:600;border-radius:0;line-height:1.25;overflow-wrap:anywhere}#sheet thead button{text-align:center;text-decoration:underline;text-underline-offset:3px}
+#sheet small{display:block;font-weight:400;color:var(--mut);font-size:13px}.old th,.old td{background:var(--soft)!important}#sheet .nt th{padding:10px 8px;color:var(--mut)}
+#sheet textarea{display:block;width:100%;min-height:52px;height:100%;border:0;border-radius:0;margin:0;padding:8px;resize:none;background:none;font-size:16px;line-height:1.3;scroll-margin:0 0 0 120px}
+#sheet textarea:focus{outline:3px solid var(--money);outline-offset:-3px}#sheet textarea.bad{outline:3px solid var(--red);outline-offset:-3px}#sheet textarea::placeholder{color:var(--mut);opacity:.75}
+#sheet input[type=date]{width:100%;min-height:44px;border:0;background:none;font-size:16px;padding:0 4px}
+.sBot{display:flex;flex-wrap:wrap;gap:4px 20px;padding:12px max(12px,2vw) 30px}
+#pad{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--soft);border-top:1px solid var(--mut);padding:8px 8px max(10px,env(safe-area-inset-bottom))}
+#pad p{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px;padding:0 4px 6px}#pLast{text-align:right;min-height:36px;padding:0 4px;text-decoration:underline;font-weight:600}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.keys button{background:var(--bg);font-weight:600;font-size:20px;min-height:46px;touch-action:manipulation}.keys .w2{font-size:16px}.keys .hi{background:var(--ink);color:var(--bg)}
+.padon{padding-bottom:310px}
+.how{border:1px solid var(--line);border-radius:10px;margin:0;padding:8px 12px}.how small{display:block;color:var(--mut);font-weight:400}.how .chk{align-items:flex-start;padding:8px 0}form .how .chk input{flex:none;display:inline-block;width:22px;height:22px;min-height:22px;margin:0;padding:0;accent-color:var(--train)}.how legend{font-weight:600;padding:0 4px}
+.padon #toast{bottom:310px}
+</style>
+<div id="vSheet" hidden>
+ <div class="sTop"><div class="chips" id="sPlans"></div><div id="sAct"><button class="go" data-sh="add" id="sAdd">+ Trening</button><button data-sh="plan">Zmień plan</button></div></div>
+ <div id="sheet"></div>
+ <div class="sBot"><button class="lnk" data-sh="row">+ Ćwiczenie</button><button class="lnk" data-sh="old" id="sOld" hidden></button></div>
+ <div id="pad" hidden><p><b id="pName"></b><button id="pLast" data-k="last" type="button"></button></p><div class="keys"></div></div>
+</div>
 <div id="vGym" hidden>
  <section class="sheet" aria-label="Ten tydzień"><div class="wkn" id="gWeek"></div><button class="new" data-add="train" data-now="1">Dodaj trening</button></section>
  <div class="gym t-train">

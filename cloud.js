@@ -1,23 +1,59 @@
-// Warstwa danych: logowanie w Supabase, kopia w pamięci telefonu do czytania offline.
-// Udostępnia aplikacji proste API: doc(path), collection(path), all().
+// Warstwa danych: logowanie w Supabase, kopia w telefonie i kolejka zmian zrobionych bez zasięgu.
+// Udostępnia aplikacji proste API: doc(path), collection(path), all(), batch(lista).
 window.Cloud = (() => {
-  const CACHE = 'kz-cache';
-  const CONF = 'kz-config';
+  const CACHE = 'kz-cache', CONF = 'kz-config', OUT = 'kz-kolejka';
   let conf = window.CONFIG?.url ? window.CONFIG : null;
   if (!conf) try { conf = JSON.parse(localStorage.getItem(CONF)); } catch {}
   const ready = !!(conf?.url && conf?.key);
   const sb = ready ? supabase.createClient(conf.url, conf.key) : null;
   const docs = new Map();
+  const out = new Map(); // zmiany czekające na wysłanie: ścieżka -> dane albo null (usunięcie)
   const listeners = new Set();
-  let uid = null, writes = 0, loading = null, fresh = false, onError = () => {}, onFresh = () => {};
+  let uid = null, writes = 0, loading = null, flushing = null, fresh = false, err = null, onState = () => {};
 
   const parent = p => p.slice(0, p.lastIndexOf('/'));
   const snap = p => ({ id: p.split('/').pop(), exists: docs.has(p), data: () => docs.get(p), metadata: { fromCache: !fresh } });
   const emit = () => listeners.forEach(f => f());
-  const store = () => { try { localStorage.setItem(CACHE, JSON.stringify({ uid, docs: [...docs] })); } catch {} };
+  const store = () => {
+    if (!uid) return;
+    try { out.size ? localStorage.setItem(OUT, JSON.stringify({ uid, out: [...out] })) : localStorage.removeItem(OUT); } catch {}
+    try { localStorage.setItem(CACHE, JSON.stringify({ uid, docs: [...docs] })); } catch {}
+  };
+  const state = () => onState({ pending: out.size, fresh, error: err });
+  const overlay = () => out.forEach((d, p) => d === null ? docs.delete(p) : docs.set(p, d));
+
+  // Wysyła kolejkę. Wpis znika z niej dopiero po potwierdzeniu przez bazę.
+  const flush = () => flushing ??= (async () => {
+    await null; // bez tego pusta kolejka kończyłaby się przed przypisaniem i blokowała następne wysyłki
+    try {
+      while (out.size) {
+        const batch = [...out], up = batch.filter(([, d]) => d !== null), del = batch.filter(([, d]) => d === null);
+        for (let i = 0; i < up.length; i += 500) {
+          const now = new Date().toISOString();
+          const { error } = await sb.from('docs').upsert(up.slice(i, i + 500).map(([path, data]) => ({ user_id: uid, path, data, updated_at: now })), { onConflict: 'user_id,path' });
+          if (error) throw error;
+        }
+        for (const [path] of del) {
+          const { error } = await sb.from('docs').delete().eq('path', path);
+          if (error) throw error;
+        }
+        batch.forEach(([p, d]) => { if (out.get(p) === d) out.delete(p); });
+        writes++; err = null;
+      }
+    } catch (e) { err = e; } finally { flushing = null; store(); state(); }
+  })();
+
+  // Najpierw zapis w telefonie, potem wysyłka. Ekran nie czeka na sieć dłużej niż 5 s.
+  async function commit(list) {
+    list.forEach(({ path, data }) => { data === null ? docs.delete(path) : docs.set(path, data); out.set(path, data); });
+    writes++; store(); emit();
+    await Promise.race([flush(), new Promise(r => setTimeout(r, 5000))]);
+    if (out.size) state();
+  }
 
   // Pobiera wszystkie wpisy stronami po 1000. Jeśli w trakcie coś zapisano, pobiera jeszcze raz.
   async function pull() {
+    await flush();
     for (;;) {
       const w = writes, rows = [];
       for (let from = 0; ; from += 1000) {
@@ -29,32 +65,19 @@ window.Cloud = (() => {
       if (w !== writes) continue;
       docs.clear();
       rows.forEach(r => docs.set(r.path, r.data));
-      fresh = true; store(); emit(); onFresh();
+      overlay();
+      fresh = true; if (!out.size) err = null; store(); emit(); state();
       return;
     }
   }
-  const refresh = () => loading ??= pull().catch(e => { fresh = false; onError(e); }).finally(() => loading = null);
+  const refresh = () => loading ??= pull().catch(e => { fresh = false; err = e; state(); }).finally(() => loading = null);
 
-  async function put(list) {
-    for (let i = 0; i < list.length; i += 500) {
-      const now = new Date().toISOString();
-      const part = list.slice(i, i + 500);
-      const { error } = await sb.from('docs').upsert(part.map(d => ({ user_id: uid, path: d.path, data: d.data, updated_at: now })), { onConflict: 'user_id,path' });
-      if (error) throw error;
-      writes++;
-      part.forEach(d => docs.set(d.path, d.data));
-    }
-    store(); emit();
-  }
+  const copy = d => JSON.parse(JSON.stringify(d));
   const sub = f => { listeners.add(f); queueMicrotask(f); return () => listeners.delete(f); };
   const doc = path => ({
     id: path.split('/').pop(), path,
-    set: data => put([{ path, data: JSON.parse(JSON.stringify(data)) }]),
-    async delete() {
-      const { error } = await sb.from('docs').delete().eq('path', path);
-      if (error) throw error;
-      writes++; docs.delete(path); store(); emit();
-    },
+    set: data => commit([{ path, data: copy(data) }]),
+    delete: () => commit([{ path, data: null }]),
     onSnapshot: next => sub(() => next(snap(path)))
   });
   const collection = c => ({
@@ -78,8 +101,10 @@ window.Cloud = (() => {
     },
     forget() { localStorage.removeItem(CONF); localStorage.removeItem(CACHE); },
     doc, collection, refresh,
+    batch: list => commit(list.map(d => ({ path: d.path, data: copy(d.data) }))),
+    pending: () => out.size,
     all: () => [...docs].filter(([p]) => p.startsWith('log/')).map(([p, d]) => ({ ...d, id: p.split('/').pop() })),
-    // Bez zasięgu sesji nie da się odświeżyć, więc otwieramy ostatnią kopię z telefonu do czytania.
+    // Bez zasięgu sesji nie da się odświeżyć, więc otwieramy ostatnią kopię z telefonu.
     async session() {
       let c = null;
       try { c = JSON.parse(localStorage.getItem(CACHE)); } catch {}
@@ -93,20 +118,25 @@ window.Cloud = (() => {
       if (error) throw error;
       return data.session;
     },
-    async signOut() { localStorage.removeItem(CACHE); await sb.auth.signOut({ scope: 'local' }); },
-    open(session, err, ok) {
-      uid = session.user.id; onError = err; onFresh = ok;
+    // Niewysłane zmiany zostają w kolejce i wyślą się po ponownym zalogowaniu na to samo konto.
+    async signOut() { store(); uid = null; localStorage.removeItem(CACHE); await sb.auth.signOut({ scope: 'local' }); },
+    open(session, cb) {
+      uid = session.user.id; onState = cb;
       try { const c = JSON.parse(localStorage.getItem(CACHE)); if (c?.uid === uid) c.docs.forEach(([p, d]) => docs.set(p, d)); } catch {}
-      if (!navigator.onLine) onError();
+      try { const o = JSON.parse(localStorage.getItem(OUT)); if (o?.uid === uid) o.out.forEach(([p, d]) => out.set(p, d)); } catch {}
+      overlay();
+      if (!navigator.onLine) { err = new Error('offline'); state(); }
       refresh();
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-      addEventListener('online', refresh);
+      const wake = () => { if (out.size) flush(); refresh(); };
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+      addEventListener('online', wake);
+      setInterval(() => { if (out.size && navigator.onLine && !document.hidden) flush(); }, 20000);
     },
     dump: () => ({ app: 'kalendarz-zycia', version: 1, docs: [...docs].map(([path, data]) => ({ path, data })) }),
     async restore(o) {
-      const ok = /^(settings\/main|events\/[\w.-]+|log\/\d{4}-\d{2}\/items\/[\w.-]+)$/;
+      const ok = /^(settings\/(main|plans)|events\/[\w.-]+|log\/\d{4}-\d{2}\/items\/[\w.-]+)$/;
       if (o?.app !== 'kalendarz-zycia' || !Array.isArray(o.docs) || !o.docs.every(d => ok.test(d.path) && d.data && typeof d.data === 'object')) throw new Error('format');
-      await put([...new Map(o.docs.map(d => [d.path, d])).values()]);
+      await commit([...new Map(o.docs.map(d => [d.path, { path: d.path, data: d.data }])).values()]);
       return o.docs.length;
     }
   };
