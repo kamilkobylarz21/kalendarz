@@ -143,9 +143,14 @@ window.Cloud = (() => {
       const ok = /^(settings\/(main|plans|garmin)|events\/[\w.-]+|log\/\d{4}-\d{2}\/items\/[\w.-]+)$/;
       if (o?.app !== 'kalendarz-zycia' || !Array.isArray(o.docs) || !o.docs.every(d => ok.test(d.path) && d.data && typeof d.data === 'object')) throw new Error('format');
       const list = new Map(o.docs.map(d => [d.path, { path: d.path, data: d.data }]));
-      // Plany się dopisują: istniejące zostają bez zmian, nowe trafiają na początek.
-      const P = 'settings/plans', mine = docs.get(P)?.list, add = list.get(P)?.data.list;
-      if (mine?.length && Array.isArray(add)) list.set(P, { path: P, data: { list: [...add.filter(x => !mine.some(y => y.id === x.id)), ...mine] } });
+      // Plany się dopisują: nowe trafiają na początek, a istniejący zmienia się tylko, gdy plik ma jego nowszą wersję (rev).
+      // Pole remove wskazuje plany do zdjęcia z arkusza. Zapisane treningi zawsze zostają.
+      const P = 'settings/plans', plik = list.get(P)?.data;
+      if (Array.isArray(plik?.list)) {
+        const mine = docs.get(P)?.list || [], drop = new Set(plik.remove || []);
+        const newer = y => plik.list.find(x => x.id === y.id && (x.rev || 0) > (y.rev || 0)) || y;
+        list.set(P, { path: P, data: { list: [...plik.list.filter(x => !mine.some(y => y.id === x.id)), ...mine.filter(y => !drop.has(y.id)).map(newer)] } });
+      }
       await commit([...list.values()]);
       return o.docs.length;
     }
