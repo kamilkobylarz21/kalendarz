@@ -151,7 +151,7 @@ const vals=()=>{const o={};for(const f of $('form').querySelectorAll('[name]'))o
 const NUM=['amount','refund','kcal','protein','fat','carbs','min','km','hr','rpe','payday','goalCardio','goalGym'];
 const fail=t=>{$('ferr').textContent=t;$('ferr').hidden=false};
 async function save(ev){ev.preventDefault();const v=vals(),go=$('form').querySelector('.go'),{type,old}=form;
- if(type==='pick')return offSearch();if(type==='portion')return savePortion(v);if(type==='product')return saveProduct(v);if(type==='macro')return saveMacro(v);if(type==='scan'||type==='wait')return;
+ if(type==='pick')return offSearch();if(type==='portion')return savePortion(v);if(type==='product')return saveProduct(v);if(type==='macro')return saveMacro(v);if(['scan','wait','tech'].includes(type))return;
  if(type==='row')return saveRow(v);if(type==='plan')return savePlan(v);
  for(const n of NUM)if(n in v){if(v[n]===''){delete v[n];continue}const x=Number(v[n].replace(/[\s\u00a0]/g,'').replace(',','.'));if(!isFinite(x)||x<0)return fail('Sprawdź liczby: wpisz same cyfry, np. 24,90.');v[n]=x}
  if(!db)return fail('Brak połączenia z bazą. Spróbuj za chwilę.');
@@ -298,6 +298,18 @@ async function saveRow(v){const{name:was,oldRow}=form,name=v.name.replace(/\s+/g
  if(!oldRow){const rows=l.find(x=>x.id===p.id).rows,i=was?p.rows.findIndex(r=>r.name===was):-1,n={name,goal:v.goal||'',tempo:v.tempo||'',rest:/^\d+$/.test(rest)?+rest:rest};i<0?rows.push(n):rows[i]=n}
  $('dlg').close();await db.batch([{path:'settings/plans',data:{list:l}},...ch]);
  toast(ch.length?'Zmieniono nazwę w treningach: '+ch.length:'Zapisano plan',was?()=>db.batch(undoL):null)}
+// Animacja techniki w tempie z planu. Edycja ćwiczenia jest o jedno dotknięcie dalej.
+let anim=null;const PHASE=['powrót','pauza','wysiłek','napięcie'];
+function openTech(name,old,id){anim?.stop();const p=planNow(),r=p?.rows.find(x=>norm(x.name)===norm(name)),ids=Technika.find(name),k=ids.includes(id)?id:ids[0],e=Technika.E[k],T=Technika.parse(r?.tempo),l=hist(name)[0],has=/^\d{4}$/.test(String(r?.tempo||'').trim());
+ stopCam();form={type:'tech',name,old:null,oldRow:old,list:(p?.rows||[]).map(x=>x.name).filter(n=>Technika.find(n).length)};
+ pBody(name,`<div class="w tech"><div id="anim"></div><button type="button" class="pp" data-fd="techplay" aria-label="Zatrzymaj albo wznów animację"></button>${e.view?`<small class="tv">${e.view}</small>`:''}</div>
+ ${ids.length>1?`<div class="w chips">${ids.map(i=>`<button type="button" data-fd="tech" data-id2="${i}" aria-pressed="${i===k}">${esc(Technika.E[i].n)}</button>`).join('')}</div>`:''}
+ <div class="w tempo" aria-label="Tempo ${T.join(' ')}">${T.map((x,i)=>`<p data-ph="${i}"><b>${x}</b>${i===2?esc(e.v.toLowerCase()):PHASE[i]}</p>`).join('')}</div>
+ <p class="w mut">${has?`Animacja idzie w Twoim tempie ${esc(r.tempo)}, w sekundach.`:'Nie masz ustawionego tempa, więc pokazuję 2010.'}${r?.goal?` Plan: ${esc(r.goal)}${r.rest?', przerwa '+esc(r.rest)+' s':''}.`:''}</p>
+ <p class="w"><b>${esc(e.n)}</b><br>Pracują: ${esc(e.mt)}</p><ul class="w cues">${e.c.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>${l?`<p class="w mut">Ostatnio (${short(l.date)}): ${esc(l.sets.map(setTxt).join(', '))}</p>`:''}`,
+ `<button type="button" data-fd="technav" data-n="-1" aria-label="Poprzednie ćwiczenie">‹</button><button type="button" data-fd="techedit">Zmień</button><button type="button" class="go" data-fd="technav" data-n="1">Następne</button>`);
+ anim=Technika.play($('anim'),k,r?.tempo,i=>$('form').querySelectorAll('[data-ph]').forEach(q=>q.classList.toggle('on',+q.dataset.ph===i)));playBtn()}
+const playBtn=()=>{const b=$('form').querySelector('.pp');if(b)b.textContent=anim.on?'❚❚':'▶'};
 function openPlan(isNew){const p=isNew?null:planNow();form={type:'plan',isNew};
  F(isNew?'Nowy plan':'Zmień plan',inp('name','Nazwa treningu',p?.name||'',{w:1,p:'np. Push'})+`<label class="w">Ćwiczenia, każde w nowej linii<textarea id="f_rows" name="rows" rows="10" autocapitalize="sentences">${esc((p?.rows||[]).map(r=>r.name).join('\n'))}</textarea></label><p class="w mut">Możesz wkleić całą listę, zmienić kolejność albo usunąć linię. Wyniki usuniętych ćwiczeń zostają w historii.</p>${p&&plans().length>1?'<button type="button" class="lnk w" data-sh="delplan">Usuń ten plan</button>':''}`)}
 async function savePlan(v){const seen=new Set(),names=v.rows.split('\n').map(s=>s.trim().replace(/^\d+[a-z]?[.)]\s*/i,'').replace(/\s+/g,' ')).filter(s=>s&&!seen.has(norm(s))&&seen.add(norm(s)));
@@ -310,7 +322,8 @@ async function savePlan(v){const seen=new Set(),names=v.rows.split('\n').map(s=>
 
 function sheetClick(b,d){
  if(d.plan){commitCell(cur);pSel=d.plan;try{localStorage.setItem('kz-plan',pSel)}catch{}toEnd=true;cols=8;more={};cmOpen.clear();extra=false;drawSheet();return true}
- if(d.row!=null){openRow(d.row,d.old);return true}
+ if(d.row!=null){Technika.find(d.row).length?openTech(d.row,!!d.old):openRow(d.row,d.old);return true}
+ if(d.sh==='tech'){const n=planNow()?.rows.find(r=>Technika.find(r.name).length)?.name;n?openTech(n):toast('Do ćwiczeń z tego planu nie mam jeszcze animacji.');return true}
  if(d.sh==='newplan'){openPlan(true);return true}
  if(d.sh==='plan'){openPlan();return true}
  if(d.sh==='row'){openRow('');return true}
@@ -452,6 +465,10 @@ function foodClick(d){const meal=d.meal||form?.meal;
   case'close':return $('dlg').close();
   case'open':return setTab('food');
   case'week':{wOff=d.n==='0'?0:wOff+ +d.n;const k=plus(monday(today()),7*wOff);for(const m of new Set([k.slice(0,7),plus(k,6).slice(0,7)]))ensureM(m);return drawPlan()}
+  case'tech':return openTech(form.name,form.oldRow,d.id2);
+  case'techplay':anim.toggle();return playBtn();
+  case'techedit':return openRow(form.name,form.oldRow);
+  case'technav':{const l=form.list,i=l.findIndex(n=>norm(n)===norm(form.name));return openTech(l[((i<0?0:i+ +d.n)+l.length)%l.length]||form.name)}
   case'goals':return openMacro();
   case'pick':return openPick(meal);
   case'off':return void offSearch();
@@ -497,9 +514,9 @@ $('form').addEventListener('input',e=>{const f=e.target.dataset.f;if(f){const x=
  else if(e.target.id==='f_sport')bySport();else if(e.target.id==='pq')drawPick();else if(e.target.id==='f_g')live();else if(form?.type==='macro')macSum();keep()});
 $('form').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.f)e.preventDefault()});
 document.addEventListener('change',e=>{if(e.target.id==='gEx'){gSel=e.target.value;drawGym()}});
-$('form').addEventListener('submit',save);$('dlg').addEventListener('close',()=>{stopCam();form=null});
+$('form').addEventListener('submit',save);$('dlg').addEventListener('close',()=>{stopCam();anim?.stop();form=null});
 // Dotknięcie obok okna zamyka je tylko tam, gdzie nie ma nic do stracenia.
-$('dlg').addEventListener('click',e=>{if(e.target!==$('dlg')||!['pick','scan','wait'].includes(form?.type))return;const b=$('dlg').getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)$('dlg').close()});
+$('dlg').addEventListener('click',e=>{if(e.target!==$('dlg')||!['pick','scan','wait','tech'].includes(form?.type))return;const b=$('dlg').getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)$('dlg').close()});
 $('toast').lastElementChild.onclick=async()=>{$('toast').hidden=true;const f=undo;undo=null;await f?.()};
 
 

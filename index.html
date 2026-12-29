@@ -158,6 +158,11 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
 .pres{min-height:240px}.pres h3{font-size:20px;margin:6px 0}.pres .row b{color:var(--mut);font-weight:500}.ok{background:var(--soft);border-radius:8px;padding:10px 12px;font-weight:600}
 dialog:has(.top){padding-block:0}.top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;margin:0 -18px;padding:10px 10px 8px 18px;background:var(--bg)}.top h2{flex:1;overflow-wrap:anywhere}.top button{flex:none;width:48px;height:48px;background:var(--soft);border-radius:50%;font-size:28px;line-height:1}
 .stick{position:sticky;bottom:0;z-index:2;margin:0 -18px;padding:10px 18px 14px;background:var(--bg);border-top:1px solid var(--line)}
+.tech{position:relative;background:var(--soft);border-radius:12px}.tech svg{display:block;width:100%;height:min(270px,38vh)}.pp{position:absolute;right:6px;bottom:6px;width:44px;height:44px;border-radius:50%;background:var(--bg);font-size:13px}.tv{position:absolute;left:12px;top:8px;color:var(--mut)}
+.tech .bo,.tech .bd{fill:light-dark(#dbc7be,#cdb6ac)}.tech .bd{fill:light-dark(#b59f96,#917c74)}.tech .ol{fill:light-dark(#a58d83,#7d6860)}.tech .short,.tech .shoe{fill:light-dark(#3d3434,#54494a)}.tech .hair{fill:#5a4742}.tech .mu{fill:light-dark(#d3201f,#e0302e);opacity:.85}
+.tech .q,.tech .fl,.tech .pad,.tech .arc{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:light-dark(#8d8280,#a39896)}.tech .fl,.tech .arc{stroke:light-dark(#dccfcc,#443736)}.tech .arc{stroke-width:3;stroke-dasharray:5 7}.tech .pad{stroke:light-dark(#574b4a,#6f6160)}.tech .qf{fill:light-dark(#574b4a,#d8cdca)}.tech .pl{fill:light-dark(#8d8280,#a39896);fill-opacity:.5;stroke:light-dark(#574b4a,#d8cdca);stroke-width:2.5}.tech .pad2{fill:light-dark(#c4b8b5,#52474a)}
+.tempo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.tempo p{background:var(--soft);border-radius:8px;padding:6px 2px;text-align:center;font-size:12.5px;line-height:1.2;color:var(--mut);overflow-wrap:anywhere}.tempo b{display:block;font-size:22px;color:var(--ink)}.tempo .on{background:var(--red);color:#fff}.tempo .on b{color:#fff}
+.cues{margin:0;padding-left:20px}.cues li{margin:4px 0}form .chips [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .step{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;margin-top:4px}.step input{margin:0!important;text-align:center;font-size:22px!important;font-weight:600}.step button{background:var(--soft);font-size:26px}
 .live .num{font-size:34px;margin-right:6px}#vid{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;border-radius:10px}
 .mac{border:1px solid var(--line);border-radius:10px;margin:0;padding:8px 12px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mac legend{font-weight:600;padding:0 4px}
@@ -175,7 +180,7 @@ dialog:has(.top){padding-block:0}.top{position:sticky;top:0;z-index:2;display:fl
  <div class="fEnd"><button class="lnk" data-fd="goals">Zmień cele makro</button><p class="mut">Produkty po kodzie i z wyszukiwarki online pochodzą z bazy Open Food Facts (licencja ODbL). Wartości w podstawowej bazie są typowe, więc przy ulubionych produktach porównaj je z etykietą.</p></div>
 </div>
 <div id="vSheet" hidden>
- <div class="sTop"><div class="chips" id="sPlans"></div><div id="sAct"><button class="go" data-sh="add" id="sAdd">+ Trening</button><button data-sh="plan">Zmień plan</button></div></div>
+ <div class="sTop"><div class="chips" id="sPlans"></div><div id="sAct"><button class="go" data-sh="add" id="sAdd">+ Trening</button><button data-sh="tech">Technika</button><button data-sh="plan">Zmień plan</button></div></div>
  <div id="sheet"></div>
  <div class="sBot"><button class="lnk" data-sh="row">+ Ćwiczenie</button><button class="lnk" data-sh="old" id="sOld" hidden></button></div>
  <div id="pad" hidden><p><b id="pName"></b><button id="pLast" data-k="last" type="button"></button></p><div class="keys"></div></div>
@@ -217,5 +222,6 @@ form input:not([type=checkbox]),select,textarea{display:block;width:100%;min-hei
 <script src="supabase.js"></script>
 <script src="cloud.js"></script>
 <script src="products.js"></script>
+<script src="technika.js"></script>
 <script src="app.js"></script>
 </body></html>
