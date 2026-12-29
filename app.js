@@ -359,7 +359,8 @@ function drawFood(){const k=sel,kind=kindOf(k),hand=!!days.get(k),m=macOf(on(k,'
  $('fMeals').innerHTML=mealsOn(k).map(({id,name,l})=>{const s=macOf(l),pl=id&&!l.length?planFor(id):[],y=id&&!l.length?on(plus(k,-1),'food').filter(e=>e.meal===id):[];
   return`<section class="meal"><div class="mh"><h2>${name}</h2>${l.length?`<p><b>${n0(s.kcal)} kcal</b><small>${macTxt(s)}</small></p>`:''}${id?`<button class="plus" data-fd="pick" data-meal="${id}" aria-label="Dodaj: ${name.toLowerCase()}">+</button>`:''}</div>${l.map(e=>row(e)).join('')}${pl.length||y.length?`<div class="chips">${pl.length?`<button data-fd="plan" data-meal="${id}">Z planu <small>${n0(macOf(pl).kcal)} kcal</small></button>`:''}${y.length?`<button data-fd="yday" data-meal="${id}">Jak dzień wcześniej <small>${n0(macOf(y).kcal)} kcal</small></button>`:''}</div>`:''}${l.length&&PLAN0.train[id]?`<button class="lnk" data-fd="saveplan" data-meal="${id}">Zapisz jako plan</button>`:''}</section>`}).join('')}
 
-const pBody=(title,body,act)=>{$('form').innerHTML=`<h2 id="fh">${esc(title)}</h2>${body}<p class="w err" id="ferr" role="alert" hidden></p><div class="act">${act}</div>`;if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0};
+// Długie okna: nagłówek z × i przyciski na dole zostają na ekranie podczas przewijania.
+const pBody=(title,body,act)=>{$('form').innerHTML=`<div class="w top"><h2 id="fh">${esc(title)}</h2><button type="button" data-fd="close" aria-label="Zamknij okno">×</button></div>${body}<p class="w err" id="ferr" role="alert" hidden></p><div class="act stick">${act}</div>`;if(!$('dlg').open)$('dlg').showModal();$('dlg').scrollTop=0};
 function openPick(meal,msg,q0){stopCam();form={type:'pick',meal,res:[],off:null};
  pBody('Dodaj: '+MEAL[meal].toLowerCase(),`${msg?`<p class="w ok" role="status">${esc(msg)}</p>`:''}<label class="w">Szukaj produktu<input id="pq" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="np. skyr, banan albo numer kodu" value="${esc(q0||'')}"></label><div class="w chips"><button type="button" data-fd="scan">Skanuj kod</button><button type="button" data-fd="newp">Nowy produkt</button><button type="button" data-fd="manual">Same kalorie</button></div><div class="w pres" id="pres"></div>`,`<button type="button" id="cancel">${msg?'Gotowe':'Zamknij'}</button>`);
  drawPick();if(!msg)$('pq').focus()}
@@ -440,6 +441,7 @@ function foodClick(d){const meal=d.meal||form?.meal;
   case'auto':return void db.doc('days/'+sel).delete();
   case'move':return go(plus(sel,+d.n));
   case'today':return go(today());
+  case'close':return $('dlg').close();
   case'open':return setTab('food');
   case'goals':return openMacro();
   case'pick':return openPick(meal);
@@ -487,6 +489,8 @@ $('form').addEventListener('input',e=>{const f=e.target.dataset.f;if(f){const x=
 $('form').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.f)e.preventDefault()});
 document.addEventListener('change',e=>{if(e.target.id==='gEx'){gSel=e.target.value;drawGym()}});
 $('form').addEventListener('submit',save);$('dlg').addEventListener('close',()=>{stopCam();form=null});
+// Dotknięcie obok okna zamyka je tylko tam, gdzie nie ma nic do stracenia.
+$('dlg').addEventListener('click',e=>{if(e.target!==$('dlg')||!['pick','scan','wait'].includes(form?.type))return;const b=$('dlg').getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)$('dlg').close()});
 $('toast').lastElementChild.onclick=async()=>{$('toast').hidden=true;const f=undo;undo=null;await f?.()};
 
 
