@@ -57,9 +57,9 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
 <div id="root" hidden>
 <style>
 .tabs{display:flex;gap:4px;padding:8px max(12px,2vw) 0}
-.tabs button{flex:1;max-width:220px;font-weight:600;border-bottom:3px solid transparent;border-radius:0}.tabs [aria-pressed=true]{border-color:var(--red)}
+.tabs button{flex:1 1 auto;padding:0 4px;max-width:220px;font-weight:600;border-bottom:3px solid transparent;border-radius:0}.tabs [aria-pressed=true]{border-color:var(--red)}
 </style>
-<nav class="tabs" aria-label="Widok"><button data-tab="cal" aria-pressed="true">Kalendarz</button><button data-tab="sheet" aria-pressed="false">Arkusz</button><button data-tab="gym" aria-pressed="false">Dziennik</button></nav>
+<nav class="tabs" aria-label="Widok"><button data-tab="cal" aria-pressed="true">Kalendarz</button><button data-tab="food" aria-pressed="false">Jedzenie</button><button data-tab="sheet" aria-pressed="false">Arkusz</button><button data-tab="gym" aria-pressed="false">Dziennik</button></nav>
 <p id="msg" role="status">Wczytuję Twoje wpisy…</p>
 <div id="vCal">
 <div class="app">
@@ -108,7 +108,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
 @media(min-width:1200px){.sum{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
 <main class="sum">
- <section class="t-money"><h2>Wydatki w okresie</h2><div id="sMoney"></div><button class="lnk" id="set">Zmień cele i dzień wypłaty</button></section>
+ <section class="t-money"><h2>Wydatki w okresie</h2><div id="sMoney"></div><button class="lnk" id="set">Zmień dzień wypłaty i cele treningów</button></section>
  <section class="t-train"><h2>Treningi w tygodniu</h2><div id="sTrain"></div></section>
  <section class="t-food"><h2>Średnia kalorii</h2><div id="sFood"></div></section>
  <section class="t-event"><h2>Przed Tobą</h2><div id="sNext"></div><input id="find" type="search" placeholder="Szukaj wpisu" aria-label="Szukaj wpisu"><div id="found"></div></section>
@@ -145,6 +145,32 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
 .how{border:1px solid var(--line);border-radius:10px;margin:0;padding:8px 12px}.how small{display:block;color:var(--mut);font-weight:400}.how .chk{align-items:flex-start;padding:8px 0}form .how .chk input{flex:none;display:inline-block;width:22px;height:22px;min-height:22px;margin:0;padding:0;accent-color:var(--train)}.how legend{font-weight:600;padding:0 4px}
 .padon #toast{bottom:268px}
 </style>
+<style>
+.fTop .bar{margin:0 -6px 14px}.fTop .bar h2{font-size:clamp(34px,9vw,48px)}.fTop .bar>div{flex:1;padding-left:6px}.fTop .bar p{font-size:15px}.fTop .bar button:hover{background:#0002}
+.fTop .lens{background:#0003;margin:0}.fTop .lens [aria-pressed=true]{background:#fff;color:#1a1414}.fTop .lens button{font-weight:600}
+#fAuto{font-size:14px;margin:4px 0 12px;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}
+.left{display:flex;align-items:end;gap:12px;margin-bottom:10px}.left .num{font-size:72px;line-height:.85}
+.macs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}.macs p{font-size:14px}.macs p:first-child{color:var(--mut)}.eat .macs p{display:block}
+.meals{max-width:760px;padding:8px max(16px,2.5vw) 12px}.meal{padding:16px 0;border-bottom:1px solid var(--line)}.mh{display:flex;align-items:center;gap:12px;min-height:48px}.mh h2{flex:1;font-size:26px}.mh p{text-align:right;line-height:1.25}.mh small{display:block;color:var(--mut);font-size:14px}
+.plus{flex:none;width:48px;height:48px;background:var(--red);color:#fff;font-size:28px;line-height:1;border-radius:50%}.meal .chips{margin-top:8px}.chips small{color:var(--mut);margin-left:2px}.meal .lnk{font-size:15px}
+.fEnd{padding:0 max(16px,2.5vw) 28px}
+.pres{min-height:240px}.pres h3{font-size:20px;margin:6px 0}.pres .row b{color:var(--mut);font-weight:500}.ok{background:var(--soft);border-radius:8px;padding:10px 12px;font-weight:600}
+.step{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;margin-top:4px}.step input{margin:0!important;text-align:center;font-size:22px!important;font-weight:600}.step button{background:var(--soft);font-size:26px}
+.live .num{font-size:34px;margin-right:6px}#vid{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;border-radius:10px}
+.mac{border:1px solid var(--line);border-radius:10px;margin:0;padding:8px 12px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mac legend{font-weight:600;padding:0 4px}
+@media(min-width:900px){.fTop,.meals,.fEnd{padding-inline:max(28px,calc(50vw - 380px))}.meals{max-width:none}}
+</style>
+<div id="vFood" hidden>
+ <section class="sheet fTop" aria-label="Bilans dnia">
+  <div class="bar"><div><h2 id="fDay"></h2><p id="fDate"></p></div><button id="fToday" data-fd="today">Dziś</button>
+   <button data-fd="move" data-n="-1" aria-label="Poprzedni dzień"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 5l-7 7 7 7"/></svg></button>
+   <button data-fd="move" data-n="1" aria-label="Następny dzień"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  <div class="lens" id="fKind" role="group" aria-label="Rodzaj dnia"></div><p id="fAuto"></p>
+  <div class="paper t-food" id="fSum"></div>
+ </section>
+ <div class="meals t-food" id="fMeals"></div>
+ <div class="fEnd"><button class="lnk" data-fd="goals">Zmień cele makro</button><p class="mut">Produkty po kodzie i z wyszukiwarki online pochodzą z bazy Open Food Facts (licencja ODbL). Wartości w podstawowej bazie są typowe, więc przy ulubionych produktach porównaj je z etykietą.</p></div>
+</div>
 <div id="vSheet" hidden>
  <div class="sTop"><div class="chips" id="sPlans"></div><div id="sAct"><button class="go" data-sh="add" id="sAdd">+ Trening</button><button data-sh="plan">Zmień plan</button></div></div>
  <div id="sheet"></div>
@@ -186,5 +212,6 @@ form input:not([type=checkbox]),select,textarea{display:block;width:100%;min-hei
 <script src="config.js"></script>
 <script src="supabase.js"></script>
 <script src="cloud.js"></script>
+<script src="products.js"></script>
 <script src="app.js"></script>
 </body></html>

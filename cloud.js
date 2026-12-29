@@ -140,7 +140,7 @@ window.Cloud = (() => {
     },
     dump: () => ({ app: 'kalendarz-zycia', version: 1, docs: [...docs].map(([path, data]) => ({ path, data })) }),
     async restore(o) {
-      const ok = /^(settings\/(main|plans|garmin)|events\/[\w.-]+|log\/\d{4}-\d{2}\/items\/[\w.-]+)$/;
+      const ok = /^(settings\/(main|plans|garmin|food)|days\/\d{4}-\d{2}-\d{2}|(?:events|products)\/[\w.-]+|log\/\d{4}-\d{2}\/items\/[\w.-]+)$/;
       if (o?.app !== 'kalendarz-zycia' || !Array.isArray(o.docs) || !o.docs.every(d => ok.test(d.path) && d.data && typeof d.data === 'object')) throw new Error('format');
       const list = new Map(o.docs.map(d => [d.path, { path: d.path, data: d.data }]));
       // Plany się dopisują: nowe trafiają na początek, a istniejący zmienia się tylko, gdy plik ma jego nowszą wersję (rev).

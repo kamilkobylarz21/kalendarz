@@ -3,6 +3,8 @@
 Prywatny kalendarz w przeglądarce: wydatki, kalorie, dziennik treningowy i ważne wydarzenia.
 
 - `index.html`, `app.js`: wygląd i logika
+- `products.js`: podstawowa baza produktów (wartości na 100 g)
+- `skaner/`: czytnik kodów kreskowych zxing-wasm (licencja MIT)
 - `cloud.js`: logowanie i zapis w Supabase
 - `sw.js`: otwieranie bez zasięgu
 - `baza.sql`: tabela i reguły dostępu, uruchamiane raz w Supabase
