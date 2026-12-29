@@ -18,7 +18,7 @@ const GYM='Siłownia',DIST=['Bieg','Rower','Pływanie','Narty','Inne'];
 const EXS=['Przysiad ze sztangą','Martwy ciąg','Martwy ciąg rumuński','Wyciskanie sztangi leżąc','Wyciskanie hantli na skosie','Wyciskanie nad głowę','Podciąganie','Ściąganie drążka','Wiosłowanie sztangą','Wiosłowanie hantlem','Wykroki','Przysiad bułgarski','Hip thrust','Wypychanie na suwnicy','Uginanie nóg','Prostowanie nóg','Wspięcia na palce','Unoszenie bokiem','Face pull','Uginanie ramion','Prostowanie ramion','Dipy','Plank'];
 let tab='cal',gSel='',gFlt='',gMax=15;
 let db=null,sel=today(),view=sel.slice(0,7),lens='all',cfg={},form=null,q='',undo=null,tt;
-const months=new Map(),events=new Map(),days=new Map(),products=new Map();let foodCfg={};
+const months=new Map(),events=new Map(),days=new Map(),products=new Map(),kgs=new Map();let foodCfg={};
 
 const logs=()=>[...months.values()].flatMap(m=>[...m.items.values()]);
 const on=(k,t)=>(months.get(k.slice(0,7))?.items?[...months.get(k.slice(0,7)).items.values()]:[]).filter(e=>e.date===k&&(!t||e.type===t));
@@ -60,7 +60,9 @@ function row(e,withDate){let s='',v='';
  s=[...s,e.note].filter(Boolean).join(', ');
  return`<button class="row t-${esc(e.type)}" data-id="${esc(e.id)}"><i class="${e.type==='train'&&!e.done?'plan':''}"></i><span>${esc(e.title||T[e.type])}${s?`<small>${esc(s)}</small>`:''}</span><b>${v}</b></button>`}
 
-function draw(){
+// W niedzielę i poniedziałek kalendarz sam przypomina o podsumowaniu.
+function drawBan(){const g=day(today()).getDay(),w=g===1?plus(monday(today()),-7):monday(today()),any=(g===0||g===1)&&((db?.all()||[]).some(e=>e.date>=w&&e.date<=plus(w,6))||kgWeek(w).length);$('wBan').hidden=!any;$('wBan').dataset.w=w;$('wOpen').dataset.w=monday(sel)>today()?monday(today()):monday(sel)}
+function draw(){drawBan();
  $('title').textContent=day(view+'-01').toLocaleDateString('pl-PL',{month:'long'}).replace(/^./,c=>c.toUpperCase())+(view.slice(0,4)===today().slice(0,4)?'':' '+view.slice(0,4));
  $('lens').innerHTML=Object.entries(LENS).map(([k,l])=>`<button data-lens="${k}" aria-pressed="${k===lens}">${l}</button>`).join('');
  const f=day(view+'-01'),lead=(f.getDay()+6)%7,len=new Date(f.getFullYear(),f.getMonth()+1,0).getDate(),cells=Math.ceil((lead+len)/7)*7,foc=document.activeElement?.dataset?.day;
@@ -151,7 +153,7 @@ const vals=()=>{const o={};for(const f of $('form').querySelectorAll('[name]'))o
 const NUM=['amount','refund','kcal','protein','fat','carbs','min','km','hr','rpe','payday','goalCardio','goalGym'];
 const fail=t=>{$('ferr').textContent=t;$('ferr').hidden=false};
 async function save(ev){ev.preventDefault();const v=vals(),go=$('form').querySelector('.go'),{type,old}=form;
- if(type==='pick')return offSearch();if(type==='portion')return savePortion(v);if(type==='product')return saveProduct(v);if(type==='macro')return saveMacro(v);if(['scan','wait','tech'].includes(type))return;
+ if(type==='kg')return saveKg(v);if(type==='week')return;if(type==='pick')return offSearch();if(type==='portion')return savePortion(v);if(type==='product')return saveProduct(v);if(type==='macro')return saveMacro(v);if(['scan','wait','tech'].includes(type))return;
  if(type==='row')return saveRow(v);if(type==='plan')return savePlan(v);
  for(const n of NUM)if(n in v){if(v[n]===''){delete v[n];continue}const x=Number(v[n].replace(/[\s\u00a0]/g,'').replace(',','.'));if(!isFinite(x)||x<0)return fail('Sprawdź liczby: wpisz same cyfry, np. 24,90.');v[n]=x}
  if(!db)return fail('Brak połączenia z bazą. Spróbuj za chwilę.');
@@ -171,7 +173,7 @@ async function save(ev){ev.preventDefault();const v=vals(),go=$('form').querySel
   if(type==='event'&&!v.title)return fail('Wpisz, co to za sprawa.');if(type==='event'&&v.end&&v.end<v.date)return fail('Koniec wypada przed początkiem.');
   if(!v.title)v.title=type==='money'?v.cat:type==='train'?v.sport:T[type]}
  go.disabled=true;
- try{if(type==='cfg')await db.doc('settings/main').set({...v,...(cfg.macro?{macro:cfg.macro}:{})});
+ try{if(type==='cfg')await db.doc('settings/main').set({...v,...(cfg.macro?{macro:cfg.macro}:{}),...(cfg.goalKg?{goalKg:cfg.goalKg}:{})});
   else{const id=old?.id||db.collection('events').doc().id,e={...v,...(old?.garmin?{garmin:old.garmin}:{}),type,id,ts:old?.ts||Date.now()},{id:_,...body}=e;
    await ref(e).set(body);if(old&&ref(old).path!==ref(e).path)await ref(old).delete();
    if(type==='train')dropDraft();sel=v.date;view=sel.slice(0,7);ensure()}
@@ -372,7 +374,51 @@ function pool(){const m=new Map(),recent=[];products.forEach(p=>m.set(norm(p.nam
  return{all:[...m.values()],recent}}
 function planFor(id){const own=foodCfg.plan?.[kindOf(sel)]?.[id];if(own)return own;const by=new Map(PRODUCTS.map(p=>[p.name,p]));return(PLAN0[kindOf(sel)][id]||[]).map(([n,g])=>portion(by.get(n),g))}
 
-function drawFood(){const k=sel,kind=kindOf(k),hand=!!days.get(k),m=macOf(on(k,'food')),g=goal(k),left=(+g.kcal||0)-m.kcal;
+// ---------- Waga: jeden pomiar na dzień, decyzje tylko na średniej tygodniowej
+const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,kg1=x=>x.toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:1}),sgn=x=>(Math.abs(x)<.05?'':x>0?'+':'−')+kg1(Math.abs(x));
+const goalKg=()=>+cfg.goalKg||80,week=w=>[...Array(7)].map((_,i)=>plus(w,i)),kgWeek=w=>week(w).map(k=>kgs.get(k)).filter(Boolean);
+// Zmiana na tydzień względem najbliższego wcześniejszego tygodnia z co najmniej 2 pomiarami (do 3 tygodni wstecz).
+function kgRate(w){const a=kgWeek(w);if(a.length<2)return null;for(let i=1;i<4;i++){const b=kgWeek(plus(w,-7*i));if(b.length>1)return(avg(a)-avg(b))/i}return null}
+function kgChart(){const all=[...kgs].sort((x,y)=>x[0]<y[0]?-1:1),from=plus(today(),-69),pt=all.filter(x=>x[0]>=from&&x[0]<=today());if(pt.length<3)return'';
+ const W=340,H=150,l=4,rr=48,t=12,b=22,d=k=>Math.round((day(k)-day(pt[0][0]))/864e5),span=Math.max(6,d(pt.at(-1)[0])),ma=pt.map(([k])=>[k,avg(all.filter(x=>x[0]<=k&&x[0]>plus(k,-7)).map(x=>x[1]))]),g=goalKg(),vs=pt.map(x=>x[1]),near=Math.min(...vs)-g<4&&Math.max(...vs)-g>-4,lo=Math.min(...vs,near?g:1e3)-.4,hi=Math.max(...vs,near?g:0)+.4;
+ const X=k=>l+d(k)/span*(W-l-rr),Y=v=>t+(hi-v)/(hi-lo)*(H-t-b),f=x=>x.toFixed(1),end=ma.at(-1),ye=Y(end[1]),yg=Y(g);
+ return`<svg class="kgc" viewBox="0 0 ${W} ${H}" role="img" aria-label="Waga od ${short(pt[0][0])} do ${short(end[0])}, średnia ${kg1(end[1])} kg">${near?`<line class="gl" x1="${l}" x2="${W-rr}" y1="${f(yg)}" y2="${f(yg)}"/>${Math.abs(yg-ye)>13?`<text x="${W-rr+6}" y="${f(yg+4)}">cel ${dec(g)}</text>`:''}`:''}${pt.map(([k,v])=>`<circle class="raw" cx="${f(X(k))}" cy="${f(Y(v))}" r="3"/>`).join('')}<path class="ma" d="M${ma.map(([k,v])=>f(X(k))+' '+f(Y(v))).join('L')}"/><circle class="now" cx="${f(X(end[0]))}" cy="${f(ye)}" r="4.5"/><text class="last" x="${W-rr+6}" y="${f(ye+4)}">${kg1(end[1])}</text><text x="${l}" y="${H-5}">${short(pt[0][0])}</text><text x="${W-rr}" y="${H-5}" text-anchor="end">${short(pt.at(-1)[0])}</text>${pt.map(([k,v],i)=>{const x=X(k),a=i?(X(pt[i-1][0])+x)/2:0,z=i<pt.length-1?(X(pt[i+1][0])+x)/2:W;return`<rect data-kg="${short(k)}: ${dec(v)} kg, średnia z 7 dni ${kg1(ma[i][1])} kg" x="${f(a)}" y="0" width="${f(z-a)}" height="${H}"/>`}).join('')}</svg><p class="mut kgr" id="kgr">Kropki to pomiary, linia to średnia z 7 dni. Dotknij wykresu, żeby odczytać dzień.</p>`}
+function drawWeight(){const w=monday(sel),a=kgWeek(w),d=kgRate(w),v=kgs.get(sel);
+ $('fKg').innerHTML=`<div class="mh"><h2>Waga</h2>${v?`<p><b>${dec(v)} kg</b><small>${sel===today()?'dziś':short(sel)}</small></p>`:''}<button class="plus" data-fd="kg" aria-label="Wpisz wagę">${v?'✎':'+'}</button></div><p class="mut">${a.length?`Średnia tygodnia: <b>${kg1(avg(a))} kg</b>, pomiary: ${a.length}${d==null?'':`, zmiana ${sgn(d)} kg`}.`:'Waż się rano, 3-4 razy w tygodniu. Liczy się średnia, nie pojedynczy dzień.'}</p><button class="lnk" data-fd="wk" data-w="${w}">Wykres i podsumowanie tygodnia</button>`}
+function openKg(){const last=[...kgs].filter(x=>x[0]<=sel).sort((x,y)=>x[0]<y[0]?1:-1)[0];form={type:'kg',last:last?.[1]};
+ F('Waga',inp('kg','Waga, kg',str(kgs.get(sel)),{num:1,p:last?'ostatnio '+str(last[1]):'np. 85,3'})+inp('date','Dzień',sel,{t:'date'})+inp('goalKg','Cel, kg',str(goalKg()),{num:1,w:1})+(kgs.get(sel)?'<button type="button" class="lnk w" data-fd="kgdel">Usuń ten pomiar</button>':''));$('f_kg').focus()}
+function saveKg(v){const N=x=>Number(x.replace(/\s/g,'').replace(',','.')),kg=N(v.kg),g=N(v.goalKg),ok=x=>x>=35&&x<=250;if(!v.date||v.date>today())return fail('Wybierz dzisiejszy albo wcześniejszy dzień.');if(!ok(kg))return fail('Wpisz wagę w kilogramach, np. 85,3.');if(v.goalKg&&!ok(g))return fail('Sprawdź cel.');
+ if(form.last&&Math.abs(kg-form.last)>4&&form.sure!==kg){form.sure=kg;return fail('To aż '+dec(Math.abs(kg-form.last))+' kg różnicy od ostatniego pomiaru. Jeśli się zgadza, naciśnij Zapisz jeszcze raz.')}
+ const l=[{path:'weight/'+v.date,data:{date:v.date,kg:r1(kg)}}];if(v.goalKg&&g!==goalKg())l.push({path:'settings/main',data:{...cfg,goalKg:g}});db.batch(l);$('dlg').close();toast('Zapisano wagę')}
+
+// ---------- Podsumowanie tygodnia: liczby i jeden wniosek
+function weekSum(w){const ks=week(w).filter(k=>k<=today()),all=db.all(),of=(a,b,t)=>all.filter(e=>e.type===t&&e.date>=a&&e.date<=b),food=of(w,plus(w,6),'food'),fd=ks.map(k=>{const l=food.filter(e=>e.date===k);return{k,kcal:sum(l,e=>e.kcal),p:sum(l,e=>e.protein),g:goal(k)}}).filter(d=>d.kcal);
+ const full=fd.filter(d=>d.kcal>=.6*(+d.g.kcal||2000)),tr=of(w,plus(w,6),'train'),dn=tr.filter(e=>e.done),fun=(a,b)=>sum(of(a,b,'money').filter(e=>e.kind==='uznaniowy'),net),prev=[1,2,3,4].map(i=>[plus(w,-7*i),plus(w,-7*i+6)]).filter(([a,b])=>of(a,b,'money').length).map(([a,b])=>fun(a,b));
+ const race=trains().filter(e=>!e.done&&/maraton/i.test(e.title)&&e.date>plus(w,6)&&e.date<=plus(w,21)).at(-1);
+ return{w,open:plus(w,6)>today(),logged:fd.length,full:full.length,kcal:avg(full.map(d=>d.kcal)),gk:avg(full.map(d=>+d.g.kcal||0)),p:avg(full.map(d=>d.p)),gp:avg(full.map(d=>+d.g.b||0)),kg:avg(kgWeek(w)),n:kgWeek(w).length,rate:kgRate(w),rate0:kgRate(plus(w,-7)),all:tr.length,dn,km:sum(dn.filter(e=>e.sport==='Bieg'),e=>e.km),out:sum(of(w,plus(w,6),'money'),net),fun:fun(w,plus(w,6)),fun0:avg(prev),race}}
+// Kolejność ma znaczenie: najpierw czy są dane, potem waga, na końcu drobiazgi.
+function verdict(s){const df=s.kcal-s.gk;
+ if(s.open)return['Tydzień jeszcze trwa','Liczby są na dziś. Wniosek pojawi się w niedzielę.'];
+ if(s.full<5)return['Za mało danych o jedzeniu',`W całości zapisałeś ${s.full} z 7 dni. Żeby ruszać kalorie, potrzeba co najmniej 5. Zapisuj też słabsze dni.`];
+ if(s.n<2)return['Za mało pomiarów wagi','Zważ się rano 3-4 razy w tygodniu. Jeden pomiar nic nie mówi.'];
+ if(s.kg<=goalKg()+.3)return['Jesteś przy celu',`Średnia ${kg1(s.kg)} kg. Dodaj ok. 200 kcal dziennie i sprawdź za 2 tygodnie, czy waga stoi.`];
+ if(s.race)return['Nie tnij przed startem',`${s.race.title} już ${short(s.race.date)}. Do tego dnia jedz ok. utrzymania i zadbaj o węgle. Waga poczeka.`];
+ if(df<-300)return['Jesz za mało względem celu',`Średnio ${n0(-df)} kcal poniżej. Dobij do celu, bo za chwilę zapłacisz za to treningiem.`];
+ if(s.rate==null)return['Masz punkt odniesienia',`Średnia ${kg1(s.kg)} kg. Od przyszłego tygodnia zobaczysz zmianę. Nic nie ruszaj.`];
+ if(s.rate<-.6)return s.rate0!=null&&s.rate0<-.6?['Waga spada za szybko',`Drugi tydzień z rzędu ponad 0,6 kg w dół. Dodaj 200 kcal dziennie, najlepiej z węgli.`,1]:['Mocny spadek, na razie obserwuj','Jeden taki tydzień to często woda. Jeśli powtórzy się za tydzień, dodamy kalorie.'];
+ if(s.rate>-.1){if(s.rate0==null||s.rate0<=-.1)return['Waga stoi, ale to dopiero tydzień','Jeden tydzień to szum. Nic nie zmieniaj, trzymaj cele.'];
+  if(df>100)return['Waga stoi, a jesz ponad cel',`Średnio ${n0(df)} kcal ponad cel. Najpierw trafiaj w obecny cel, dopiero potem go obniżaj.`];
+  const low=+(cfg.macro||GOAL0).rest?.kcal||0;return low-150<2000?['Waga stoi, ale nie tnij dalej','Kalorie są już nisko. Dodaj ruch albo zrób 2 tygodnie na utrzymaniu, zamiast schodzić niżej.']:['Czas na małą korektę','Waga stoi drugi tydzień, a trzymasz cel. Odejmij 150 kcal dziennie, z węgli.',1]}
+ if(s.gp&&s.p<.85*s.gp)return['Waga idzie dobrze, popraw białko',`Średnio ${n0(s.p)} z ${n0(s.gp)} g. Dołóż jedną porcję dziennie, np. skyr albo twaróg.`];
+ if(s.all>2&&s.dn.length<.6*s.all)return['Waga idzie dobrze, pilnuj treningów',`Zrobione ${s.dn.length} z ${s.all}. Nie nadrabiaj, zaplanuj realnie następny tydzień.`];
+ return['Idzie zgodnie z planem',`${sgn(s.rate)} kg na tydzień. Nic nie zmieniaj.`]}
+function openWeek(w){for(const k of[w,plus(w,6)])ensureM(k.slice(0,7));form={type:'week',w};queueMicrotask(()=>queueMicrotask(()=>{if(form?.type==='week'&&form.w===w)drawWeek(w)}))}
+function drawWeek(w){const s=weekSum(w),[h,t,act]=verdict(s),line=(l,v,m)=>`<div class="wl"><p>${l}</p><p><b>${v}</b>${m?`<small>${m}</small>`:''}</p></div>`,gym=s.dn.filter(isGym).length;
+ pBody('Podsumowanie tygodnia',`<div class="w wn"><button type="button" data-fd="wk" data-w="${plus(w,-7)}" aria-label="Poprzedni tydzień">‹</button><b>${short(w)} – ${short(plus(w,6))}</b><button type="button" data-fd="wk" data-w="${plus(w,7)}" aria-label="Następny tydzień" ${plus(w,7)>today()?'disabled':''}>›</button></div>
+ <div class="w vd"><h3>${esc(h)}</h3><p>${esc(t)}</p>${act?'<button type="button" class="lnk" data-fd="goals">Zmień cele makro</button>':''}</div>
+ <div class="w t-food">${kgChart()}</div><div class="w">${line('Waga',s.kg?kg1(s.kg)+' kg':'–',s.kg?[s.rate==null?'':sgn(s.rate)+' kg na tydzień','pomiary: '+s.n].filter(Boolean).join(', '):'brak pomiarów')}${line('Kalorie',s.kcal?n0(s.kcal)+' kcal':'–',s.kcal?`cel średnio ${n0(s.gk)}, pełne dni: ${s.full} z 7${s.logged>s.full?', niepełne: '+(s.logged-s.full):''}`:s.logged?'zapisane dni są niepełne':'brak zapisanych dni')}${line('Białko',s.p?n0(s.p)+' g':'–',s.p&&s.gp?'cel '+n0(s.gp)+' g':'')}${line('Treningi',s.dn.length+(s.all>s.dn.length?' z '+s.all:''),[`siłownia ${gym}`,`cardio ${s.dn.length-gym}`,s.km?dec(s.km)+' km biegu':''].filter(Boolean).join(', '))}${line('Wydatki',zl(s.out),`uznaniowe ${zl(s.fun)}${s.fun0==null?'':', zwykle ok. '+zl(Math.round(s.fun0))}`)}</div>`,'<button type="button" id="cancel" class="go">Gotowe</button>')}
+
+function drawFood(){drawWeight();const k=sel,kind=kindOf(k),hand=!!days.get(k),m=macOf(on(k,'food')),g=goal(k),left=(+g.kcal||0)-m.kcal;
  $('fDay').textContent=k===today()?'Dziś':k===plus(today(),-1)?'Wczoraj':k===plus(today(),1)?'Jutro':fmt(k,{weekday:'long'}).replace(/^./,c=>c.toUpperCase());$('fDate').textContent=fmt(k,{day:'numeric',month:'long',year:'numeric'});$('fToday').hidden=k===today();
  $('fKind').innerHTML=Object.entries(DAYK).map(([i,l])=>`<button data-fd="kind" data-kind="${i}" aria-pressed="${i===kind}">${l}</button>`).join('');
  $('fAuto').innerHTML=hand?'Rodzaj dnia wybrany ręcznie. <button class="lnk" data-fd="auto">Ustaw według kalendarza</button>':trainDay(k)?'Według kalendarza: masz tu trening.':'Według kalendarza: nie masz tu treningu.';
@@ -469,6 +515,9 @@ function foodClick(d){const meal=d.meal||form?.meal;
   case'techplay':anim.toggle();return playBtn();
   case'techedit':return openRow(form.name,form.oldRow);
   case'technav':{const l=form.list,i=l.findIndex(n=>norm(n)===norm(form.name));return openTech(l[((i<0?0:i+ +d.n)+l.length)%l.length]||form.name)}
+  case'kg':return openKg();
+  case'kgdel':db.doc('weight/'+sel).delete();$('dlg').close();return;
+  case'wk':return openWeek(d.w);
   case'goals':return openMacro();
   case'pick':return openPick(meal);
   case'off':return void offSearch();
@@ -516,7 +565,8 @@ $('form').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.f)
 document.addEventListener('change',e=>{if(e.target.id==='gEx'){gSel=e.target.value;drawGym()}});
 $('form').addEventListener('submit',save);$('dlg').addEventListener('close',()=>{stopCam();anim?.stop();form=null});
 // Dotknięcie obok okna zamyka je tylko tam, gdzie nie ma nic do stracenia.
-$('dlg').addEventListener('click',e=>{if(e.target!==$('dlg')||!['pick','scan','wait','tech'].includes(form?.type))return;const b=$('dlg').getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)$('dlg').close()});
+$('dlg').addEventListener('click',e=>{if(e.target!==$('dlg')||!['pick','scan','wait','tech','week'].includes(form?.type))return;const b=$('dlg').getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)$('dlg').close()});
+for(const t of['pointerdown','pointermove'])$('form').addEventListener(t,e=>{const x=e.target.dataset?.kg;if(x)$('kgr').textContent=x});
 $('toast').lastElementChild.onclick=async()=>{$('toast').hidden=true;const f=undo;undo=null;await f?.()};
 
 
@@ -561,6 +611,7 @@ function run(session){$('gate').hidden=true;$('root').hidden=false;db=Cloud;
  watch(db.doc('settings/garmin'),d=>{gar=d.exists?d.data():null;drawGar()});
  watch(db.doc('settings/plans'),d=>plansDoc=d.exists?d.data().list:null);
  watch(db.doc('settings/main'),d=>cfg=d.exists?{...d.data()}:{});
+ watch(db.collection('weight'),x=>{kgs.clear();x.docs.forEach(d=>{const v=d.data();if(+v.kg)kgs.set(d.id,+v.kg)})});
  watch(db.doc('settings/food'),d=>foodCfg=d.exists?d.data():{});
  watch(db.collection('days'),x=>{days.clear();x.docs.forEach(d=>days.set(d.id,d.data()))});
  watch(db.collection('products'),x=>{products.clear();x.docs.forEach(d=>products.set(d.id,{...d.data(),id:d.id}))});

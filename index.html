@@ -62,6 +62,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
 <nav class="tabs" aria-label="Widok"><button data-tab="cal" aria-pressed="true">Kalendarz</button><button data-tab="food" aria-pressed="false">Jedzenie</button><button data-tab="sheet" aria-pressed="false">Arkusz</button><button data-tab="gym" aria-pressed="false">Dziennik</button></nav>
 <p id="msg" role="status">Wczytuję Twoje wpisy…</p>
 <div id="vCal">
+<button id="wBan" data-fd="wk" hidden><b>Podsumowanie tygodnia jest gotowe</b><span>Zobacz ›</span></button>
 <div class="app">
 <section class="cal" aria-label="Kalendarz">
  <div class="bar"><h1 id="title"></h1>
@@ -108,6 +109,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
 @media(min-width:1200px){.sum{grid-template-columns:repeat(4,minmax(0,1fr))}}
 </style>
 <main class="sum">
+ <button class="wOpen" id="wOpen" data-fd="wk"><b>Podsumowanie tygodnia</b><span>waga, jedzenie, treningi, wydatki ›</span></button>
  <section class="t-money"><h2>Wydatki w okresie</h2><div id="sMoney"></div><button class="lnk" id="set">Zmień dzień wypłaty i cele treningów</button></section>
  <section class="t-train"><h2>Treningi w tygodniu</h2><div id="sTrain"></div></section>
  <section class="t-food"><h2>Średnia kalorii</h2><div id="sFood"></div></section>
@@ -163,6 +165,10 @@ dialog:has(.top){padding-block:0}.top{position:sticky;top:0;z-index:2;display:fl
 .tech .q,.tech .fl,.tech .pad,.tech .arc{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:light-dark(#8d8280,#a39896)}.tech .fl,.tech .arc{stroke:light-dark(#dccfcc,#443736)}.tech .arc{stroke-width:3;stroke-dasharray:5 7}.tech .pad{stroke:light-dark(#574b4a,#6f6160)}.tech .qf{fill:light-dark(#574b4a,#d8cdca)}.tech .pl{fill:light-dark(#8d8280,#a39896);fill-opacity:.5;stroke:light-dark(#574b4a,#d8cdca);stroke-width:2.5}.tech .pad2{fill:light-dark(#c4b8b5,#52474a)}
 .tempo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.tempo p{background:var(--soft);border-radius:8px;padding:6px 2px;text-align:center;font-size:12.5px;line-height:1.2;color:var(--mut);overflow-wrap:anywhere}.tempo b{display:block;font-size:22px;color:var(--ink)}.tempo .on{background:var(--red);color:#fff}.tempo .on b{color:#fff}
 .cues{margin:0;padding-left:20px}.cues li{margin:4px 0}form .chips [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.kgw{padding-bottom:0}.kgw .meal{padding-bottom:14px}.kgc{display:block;width:100%;max-width:560px;height:auto;margin:10px 0 2px;touch-action:pan-y}.kgc text{font-size:12px;fill:var(--mut)}.kgc .last{font-size:15px;font-weight:600;fill:var(--ink)}.kgc .gl{stroke:var(--mut);stroke-width:1;stroke-dasharray:4 4}.kgc .raw{fill:var(--mut);opacity:.45}.kgc .ma{fill:none;stroke:var(--c);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}.kgc .now{fill:var(--c);stroke:var(--bg);stroke-width:2}.kgc rect{fill:transparent}.kgr{min-height:42px}
+#wBan{display:flex;justify-content:space-between;align-items:center;gap:10px;width:calc(100% - 2*max(12px,2vw));margin:12px max(12px,2vw) 0;padding:10px 14px;background:var(--ink);color:var(--bg);text-align:left}.wOpen{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;align-items:center;padding:12px 16px;background:var(--soft);text-align:left;border-radius:10px}.wOpen b{font-size:18px}.wOpen span{color:var(--mut);font-size:15px}
+.wn{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;text-align:center}.wn button{height:48px;font-size:24px;background:var(--soft)}.wn button:disabled{opacity:.35}.vd{background:var(--soft);border-left:5px solid var(--red);border-radius:8px;padding:12px 14px}.vd h3{font-size:24px;margin-bottom:4px}
+.wl{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)}.wl:last-child{border:0}.wl p:last-child{text-align:right}.wl b{font-size:18px}.wl small{display:block;color:var(--mut);font-size:14px}
 .step{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px;margin-top:4px}.step input{margin:0!important;text-align:center;font-size:22px!important;font-weight:600}.step button{background:var(--soft);font-size:26px}
 .live .num{font-size:34px;margin-right:6px}#vid{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;border-radius:10px}
 .mac{border:1px solid var(--line);border-radius:10px;margin:0;padding:8px 12px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mac legend{font-weight:600;padding:0 4px}
@@ -176,6 +182,7 @@ dialog:has(.top){padding-block:0}.top{position:sticky;top:0;z-index:2;display:fl
   <div class="lens" id="fKind" role="group" aria-label="Rodzaj dnia"></div><p id="fAuto"></p>
   <div class="paper t-food" id="fSum"></div>
  </section>
+ <div class="meals t-food kgw"><section class="meal" id="fKg"></section></div>
  <div class="meals t-food" id="fMeals"></div>
  <div class="fEnd"><button class="lnk" data-fd="goals">Zmień cele makro</button><p class="mut">Produkty po kodzie i z wyszukiwarki online pochodzą z bazy Open Food Facts (licencja ODbL). Wartości w podstawowej bazie są typowe, więc przy ulubionych produktach porównaj je z etykietą.</p></div>
 </div>
