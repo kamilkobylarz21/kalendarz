@@ -119,6 +119,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 24px;padding:0 max(16px,2.5vw) 40px}
 .wkn{display:flex;align-items:end;gap:14px;flex-wrap:wrap}.wkn .num{font-size:84px;line-height:.85}.wkn p{flex:1 1 160px;font-size:17px}
 .sheet .new{background:#fff;color:#1a1414;font-weight:600;padding:0 18px;min-height:52px;margin-top:18px}
 .gbtn{display:flex;flex-wrap:wrap;gap:0 10px}.gbtn button:disabled{opacity:.7}#garAt{margin-top:8px;font-size:14px}.gym select{margin-top:10px}.flt{margin:10px 0 4px}.flt [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pBar h2{flex:1}.pd{display:grid;grid-template-columns:64px minmax(0,1fr);gap:10px;border-bottom:1px solid var(--line);align-items:center;min-height:52px}.pd>p{font-size:14px;color:var(--mut);line-height:1.3}.pd>p b{display:block;color:var(--ink);font-size:16px}.pd.now>p b{color:var(--redtxt)}.pd .free{color:var(--mut)}
 .day small.l{color:var(--ink);margin-top:3px}
 </style>
 <style>
@@ -182,6 +183,7 @@ dialog:has(.top){padding-block:0}.top{position:sticky;top:0;z-index:2;display:fl
 <div id="vGym" hidden>
  <section class="sheet" aria-label="Ten tydzień"><div class="wkn" id="gWeek"></div><div class="gbtn"><button class="new" data-add="train" data-now="1">Dodaj trening</button><button class="new" id="gar">Pobierz z Garmina</button></div><p id="garAt"></p></section>
  <div class="gym t-train">
+  <section class="full"><div class="bar pBar"><h2 id="pWeek"></h2><button id="pBack" data-fd="week" data-n="0">Dziś</button><button data-fd="week" data-n="-1" aria-label="Poprzedni tydzień"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 5l-7 7 7 7"/></svg></button><button data-fd="week" data-n="1" aria-label="Następny tydzień"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 5l7 7-7 7"/></svg></button></div><div id="pDays"></div><p class="mut" id="pEnd" style="margin-top:10px"></p></section>
   <section><h2>Postępy w ćwiczeniach</h2><div id="gPick"></div><div id="gProg"></div></section>
   <section><h2>Ostatnie tygodnie</h2><div id="gWeeks"></div></section>
   <section class="full"><h2>Wszystkie treningi</h2><div class="chips flt" id="gFlt"></div><div id="gList"></div></section>

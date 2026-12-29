@@ -151,8 +151,11 @@ window.Cloud = (() => {
         const newer = y => plik.list.find(x => x.id === y.id && (x.rev || 0) > (y.rev || 0)) || y;
         list.set(P, { path: P, data: { list: [...plik.list.filter(x => !mine.some(y => y.id === x.id)), ...mine.filter(y => !drop.has(y.id)).map(newer)] } });
       }
+      // Plan z pliku nie nadpisuje zrobionego treningu i nie dubluje go, gdy tego dnia jest już trening z tego samego sportu.
+      const done = [...docs].filter(([p, d]) => p.startsWith('log/') && d.type === 'train' && d.done);
+      for (const [p, { data: d }] of list) if (d.type === 'train' && d.done === false && done.some(([q, e]) => q === p || (e.date === d.date && e.sport === d.sport))) list.delete(p);
       await commit([...list.values()]);
-      return o.docs.length;
+      return list.size;
     }
   };
 })();
